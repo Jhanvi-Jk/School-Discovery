@@ -7,7 +7,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, MapPin, IndianRupee, Star } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { loadCatalog } from "@/lib/schools/catalog";
+import type { CatalogSchool } from "@/lib/schools/core";
+
+// Listing rows in the shape these pages render, from the cached catalogue (no per-request
+// queries). Only schools with published fees, best rated first, as the old view query did.
+async function cityRows(cityName: string, keep: (s: CatalogSchool) => boolean) {
+  const rated = (s: CatalogSchool) => (s.reviewCount > 0 ? s.rating ?? -1 : -1);
+  return (await loadCatalog())
+    .filter((s) => s.city === cityName && s.feesMin != null && keep(s))
+    .sort((a, b) => rated(b) - rated(a) || a.name.localeCompare(b.name))
+    .map((s) => ({
+      id: s.id, slug: s.slug, name: s.name, type: s.type, area: s.area, city: s.city,
+      total_fees_min: s.feesMin, total_fees_max: s.feesMax, avg_rating: s.rating, review_count: s.reviewCount,
+      curricula: s.curricula, admissions_open: s.admission.state === "open", gender: s.gender,
+    }));
+}
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { formatFeesRange, formatRating } from "@/lib/utils";
@@ -180,19 +195,10 @@ export default async function AreaPage({
   // ── Cluster page — /schools/bengaluru/coed-cbse, /schools/delhi/girls-ib-boarding ──
   const cluster = parseCluster(area.toLowerCase());
   if (cluster) {
-    const supabase = await createClient();
-
-    let query = supabase
-      .from("schools_with_details")
-      .select("id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open, gender", { count: "exact" })
-      .eq("city", cityName)
-      .not("total_fees_min", "is", null)
-      .order("avg_rating", { ascending: false, nullsFirst: false });
-
-    if (cluster.gender) query = query.eq("gender", cluster.gender);
-    if (cluster.board)  query = query.contains("curricula", [cluster.board]);
-
-    const { data: clusterSchools, count: clusterCount } = await query.limit(20);
+    const matched = await cityRows(cityName, (s) =>
+      (!cluster.gender || s.gender === cluster.gender) && (!cluster.board || s.curricula.includes(cluster.board)));
+    const clusterSchools = matched.slice(0, 20);
+    const clusterCount = matched.length;
     const schoolList = clusterSchools || [];
     const hasResults = schoolList.length > 0;
 
@@ -350,27 +356,12 @@ export default async function AreaPage({
   const cmp = parseComparison(area.toLowerCase());
   if (cmp) {
     const la = BOARD_LABEL[cmp.boardA], lb = BOARD_LABEL[cmp.boardB];
-    const supabase = await createClient();
-
-    // Fetch schools for each board in this city
-    const [resA, resB] = await Promise.all([
-      supabase
-        .from("schools_with_details")
-        .select("id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open")
-        .eq("city", cityName)
-        .contains("curricula", [cmp.boardA])
-        .not("total_fees_min", "is", null)
-        .order("avg_rating", { ascending: false, nullsFirst: false })
-        .limit(6),
-      supabase
-        .from("schools_with_details")
-        .select("id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open")
-        .eq("city", cityName)
-        .contains("curricula", [cmp.boardB])
-        .not("total_fees_min", "is", null)
-        .order("avg_rating", { ascending: false, nullsFirst: false })
-        .limit(6),
+    const [rowsA, rowsB] = await Promise.all([
+      cityRows(cityName, (s) => s.curricula.includes(cmp.boardA)),
+      cityRows(cityName, (s) => s.curricula.includes(cmp.boardB)),
     ]);
+    const resA = { data: rowsA.slice(0, 6) };
+    const resB = { data: rowsB.slice(0, 6) };
 
     const schoolsA = resA.data || [];
     const schoolsB = resB.data || [];

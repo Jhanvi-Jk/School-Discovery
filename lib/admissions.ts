@@ -47,6 +47,25 @@ export function currentAcademicYear(today = todayISO()): string {
   return `${start}-${String(start + 1).slice(2)}`;
 }
 
+/**
+ * "2027-28" — the academic year parents are applying for on this date. Indian schools run
+ * admissions for a year from about September/October of the year before it starts, so from
+ * September the cycle is next year's; from January to August it is the year starting in April.
+ * (Dec 2026 → 2027-28, Jun 2026 → 2026-27.)
+ */
+export function admissionCycle(today = todayISO()): string {
+  const [y, m] = today.split("-").map(Number);
+  const start = m >= 9 ? y + 1 : y;
+  return `${start}-${String(start + 1).slice(2)}`;
+}
+
+/** True when the summary is a closed window from an academic year before the current cycle. */
+export function isPastCycle(s: AdmissionSummary, today = todayISO()): boolean {
+  if (s.state !== "closed" || !s.academicYear) return false;
+  const year = parseInt(s.academicYear, 10);
+  return !isNaN(year) && year < parseInt(admissionCycle(today), 10);
+}
+
 export function resolveAdmissionState(w: AdmissionWindowLike, today = todayISO()): AdmissionState {
   if (w.closes_at && w.closes_at < today) return "closed";
   if (w.opens_at && w.opens_at > today) return "upcoming";
@@ -107,8 +126,12 @@ export function formatAdmissionDate(iso: string | null | undefined): string {
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-/** Short human label, identical on the listing card, compare table and profile. */
-export function admissionLabel(s: AdmissionSummary): string {
+/**
+ * Short human label, identical on the listing card, compare table and profile.
+ * A window from an earlier year never reads as current: "Closed for 2025–26" on a page seen
+ * in the 2027–28 cycle becomes "2027–28 dates not published".
+ */
+export function admissionLabel(s: AdmissionSummary, today = todayISO()): string {
   switch (s.state) {
     case "open":
       return s.academicYear ? `Admissions open ${formatAcademicYear(s.academicYear)}` : "Admissions open";
@@ -117,6 +140,7 @@ export function admissionLabel(s: AdmissionSummary): string {
     case "upcoming":
       return s.opensAt ? `Opens ${formatAdmissionDate(s.opensAt)}` : "Opening soon";
     case "closed":
+      if (isPastCycle(s, today)) return `${formatAcademicYear(admissionCycle(today))} dates not published`;
       return s.academicYear ? `Closed for ${formatAcademicYear(s.academicYear)}` : "Closed";
     default:
       return "Dates not published";

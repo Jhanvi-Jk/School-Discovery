@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
 import {
   MapPin, BookOpen, Users, Building2, IndianRupee,
   Bus, Trophy, Music, Languages, Calendar,
@@ -487,18 +486,13 @@ export function FilterPanel({ className }: { className?: string }) {
     setAreaCounts({});
     if (!selectedCity) return;
     let cancelled = false;
-    // Counted from the listing view so hidden/duplicate entries never add a neighbourhood
-    createClient()
-      .from("schools_with_details")
-      .select("area")
-      .eq("city", CITY_DB_NAMES[selectedCity])
-      .limit(2000)
-      .then(({ data }) => {
-        if (cancelled || !data) return;
-        const counts: Record<string, number> = {};
-        (data as { area: string | null }[]).forEach((s) => { if (s.area) counts[s.area] = (counts[s.area] || 0) + 1; });
-        setAreaCounts(counts);
-      });
+    // Counted from the cached catalogue, so hidden/duplicate entries never add a neighbourhood
+    fetch(`/api/v1/areas?city=${encodeURIComponent(CITY_DB_NAMES[selectedCity])}`)
+      .then((r) => r.json())
+      .then((json: { data?: Record<string, number> }) => {
+        if (!cancelled && json?.data) setAreaCounts(json.data);
+      })
+      .catch(() => {});
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCity]);

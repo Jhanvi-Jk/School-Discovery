@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createPublicClient } from "@/lib/supabase/public";
-import { parseSearchParams, searchSchools } from "@/lib/schools/search";
+import { parseSearchParams } from "@/lib/schools/search";
+import { searchCatalog } from "@/lib/schools/catalogSearch";
 
 // Public, read-only data: a cookie-free client lets the CDN cache the response.
 // s-maxage keeps repeat searches instant; stale-while-revalidate hides the refresh.
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const params = parseSearchParams(request.nextUrl.searchParams);
 
   try {
-    const { schools, total } = await searchSchools(createPublicClient(), params);
+    const { schools, total } = await searchCatalog(params);
     return NextResponse.json(
       {
         success: true,

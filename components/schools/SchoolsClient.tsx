@@ -371,16 +371,19 @@ export function SchoolsClient({
   const boardLabel = activeCurricula.length === 1 ? (boardLabelMap[activeCurricula[0]] ?? activeCurricula[0].toUpperCase())
     : activeCurricula.length > 1 ? activeCurricula.map(c => c.toUpperCase()).join(", ") : null;
 
-  const h1 = selectedCity
-    ? boardLabel ? `Best ${boardLabel} Schools in ${cityLabel}` : `Schools in ${cityLabel}`
-    : boardLabel ? `Best ${boardLabel} Schools in India`
-    : totalSchools > 0 ? `Compare ${formatCount(totalSchools)} schools in ${liveCityNames}` : "Find and compare schools across India";
+  // One stable heading for /schools (the URL is the same whichever city is shown first);
+  // the city appears in the results heading below. No "Best": the order is not a ranking.
+  const h1 = boardLabel
+    ? `${boardLabel} Schools in ${selectedCity ? cityLabel : "India"}`
+    : "Find and Compare Schools in India";
 
   const introText = selectedCity
     ? boardLabel
       ? `Explore ${boardLabel} schools in ${cityLabel} — compare ${new Date().getFullYear()} fees, admissions status, and real parent reviews.`
       : `There are ${totalCount > 0 ? formatCount(totalCount) : "hundreds of"} schools listed in ${cityLabel} spanning CBSE, ICSE, IB, and more. Use the filters to narrow by area, fees, gender, and curriculum.`
-    : "Search by school name, area or curriculum, or choose a city. Use the filters to narrow down what matters most to your family.";
+    : totalSchools > 0
+      ? `Compare ${formatCount(totalSchools)} schools in ${liveCityNames}. Search by school name, area or curriculum, or choose a city.`
+      : "Search by school name, area or curriculum, or choose a city. Use the filters to narrow down what matters most to your family.";
 
   const exploreH2 = activeCurricula.length === 1
     ? `${boardLabelMap[activeCurricula[0]] ?? activeCurricula[0].toUpperCase()} Schools`

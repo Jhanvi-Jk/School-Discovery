@@ -10,13 +10,15 @@ import {
   ExternalLink, AlertCircle, Navigation, Sparkles
 } from "lucide-react";
 import { createPublicClient } from "@/lib/supabase/public";
+import { loadCatalog } from "@/lib/schools/catalog";
+import type { CatalogSchool } from "@/lib/schools/core";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { SchoolActionsSidebar } from "@/components/schools/SchoolActionsSidebar";
 import { SchoolProfileTabs, type TabId } from "@/components/schools/SchoolProfileTabs";
 import { SchoolLocationMap } from "@/components/map/SchoolLocationMap";
 import {
-  admissionLabel, currentAcademicYear, formatAcademicYear, formatAdmissionDate,
+  admissionLabel, admissionCycle, isPastCycle, formatAcademicYear, formatAdmissionDate,
   resolveAdmissionState, summarizeAdmissions,
 } from "@/lib/admissions";
 import { CityHubPage } from "@/components/seo/CityHubPage";
@@ -43,6 +45,25 @@ export async function generateStaticParams() {
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://www.schoolfind360.com";
 const YEAR = new Date().getFullYear();
+
+/**
+ * One school row by slug. Returns null only when no row exists; any database error is
+ * retried once and then thrown, so a temporary failure can never be cached as a 404.
+ */
+async function loadSchoolRow<T>(run: () => PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, error } = await run();
+      if (!error) return data ?? null;
+      lastError = error;
+    } catch (e) {
+      lastError = e;
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new Error(`school lookup failed: ${(lastError as any)?.message ?? String(lastError)}`);
+}
 
 // ── Metadata ─────────────────────────────────────────────────────────────────
 export async function generateMetadata({
@@ -79,11 +100,11 @@ export async function generateMetadata({
 
   const supabase = createPublicClient();
   // Query the schools table directly (select * so a missing is_listed column can't break the lookup)
-  const { data } = await supabase
+  const data: any = await loadSchoolRow(() => supabase
     .from("schools")
     .select("*, admission_windows(status, opens_at, closes_at, academic_year, is_mid_year)")
     .eq("slug", slug)
-    .single();
+    .maybeSingle());
 
   // Unlisted (hidden) schools are treated exactly like a missing page
   if (!data || (data as any).is_listed === false) return {
@@ -100,7 +121,7 @@ export async function generateMetadata({
   const admission = summarizeAdmissions((data as any).admission_windows);
   const yearLabel = admission.state === "open" && admission.academicYear
     ? formatAcademicYear(admission.academicYear).replace("–", "-")
-    : currentAcademicYear();
+    : admissionCycle(); // the year parents are applying for now (Dec 2026 → 2027-28)
   const titleAbsolute = `${data.name}${data.area ? `, ${data.area}` : `, ${city}`} — Fees, Admissions ${yearLabel}, Reviews`;
 
   const cleanedAbout = cleanDescription(data.description);
@@ -193,11 +214,10 @@ export default async function SchoolProfilePage({
 
   const supabase = createPublicClient();
 
-  // Fetch school — never call notFound() inside try, it throws and gets swallowed
-  let school: any = null;
-  let fetchFailed = false;
-  try {
-    const { data, error } = await supabase
+  // Only a school that really doesn't exist (or is hidden) gets a 404. A database error
+  // throws instead: an error response is not cached, but a 404 is cached by ISR, which is
+  // how hundreds of real profiles were stuck on "Page not found" after a slow moment.
+  const school: any = await loadSchoolRow(() => supabase
       .from("schools")
       .select(`
         *,
@@ -211,16 +231,9 @@ export default async function SchoolProfilePage({
         reviews(*)
       `)
       .eq("slug", slug)
-      .single();
+      .maybeSingle());
 
-    if (error || !data) fetchFailed = true;
-    else school = data;
-  } catch {
-    fetchFailed = true;
-  }
-
-  // Hidden (unlisted) schools 404, same as a school that doesn't exist
-  if (fetchFailed || !school || school.is_listed === false) notFound();
+  if (!school || school.is_listed === false) notFound();
 
   // A missing/erroring photos table just yields no rows — the gallery section is then omitted.
   const { data: photosData } = await supabase
@@ -346,12 +359,19 @@ export default async function SchoolProfilePage({
     ...(school.email && { email: school.email }),
     ...(school.logo_url && { logo: school.logo_url }),
     ...(school.cover_image_url && { image: school.cover_image_url }),
+    // Only the address parts the page itself shows
     address: {
       "@type": "PostalAddress",
-      addressLocality: school.area || school.city,
+      ...(([school.address_line1, school.address_line2, school.area].filter(Boolean).join(", ")) && {
+        streetAddress: [school.address_line1, school.address_line2, school.area].filter(Boolean).join(", "),
+      }),
+      addressLocality: school.city || school.area,
       addressRegion,
+      ...(school.pincode && { postalCode: String(school.pincode) }),
       addressCountry: "IN",
     },
+    // The school's official website identifies the same organisation
+    ...(school.website && /^https?:\/\//i.test(school.website) && { sameAs: [school.website] }),
     ...(school.latitude && school.longitude && {
       geo: {
         "@type": "GeoCoordinates",
@@ -369,7 +389,6 @@ export default async function SchoolProfilePage({
       makesOffer: {
         "@type": "Offer",
         "priceCurrency": "INR",
-        "availability": "https://schema.org/InStock",
         "priceSpecification": [
           {
             "@type": "UnitPriceSpecification",
@@ -493,7 +512,9 @@ export default async function SchoolProfilePage({
       case "waitlist":
         return `${school.name} is currently taking waitlist applications only. Contact the school directly for the latest status.`;
       case "closed":
-        return `No. The most recent admission window listed for ${school.name}${admissionYear ? ` (${admissionYear})` : ""} has closed. Dates for the next session haven't been published yet — contact the school directly to ask.`;
+        return isPastCycle(admissionSummary)
+          ? `Not yet published. The most recent admission window listed for ${school.name}${admissionYear ? ` (${admissionYear})` : ""} has closed, and ${formatAcademicYear(admissionCycle())} dates haven't been published yet — contact the school directly to ask.`
+          : `No. The ${admissionYear ? `${admissionYear} ` : ""}admission window for ${school.name} has closed. Contact the school directly about late or waitlist places.`;
       default:
         return `${school.name} hasn't published admission dates yet. Contact the school directly to ask about the next intake.`;
     }
@@ -529,14 +550,18 @@ export default async function SchoolProfilePage({
     })),
   } : null;
 
-  // Related schools (same area/city, excluding current)
-  const { data: relatedSchools } = await supabase
-    .from("schools_with_details")
-    .select("id, slug, name, area, city, total_fees_min, total_fees_max, avg_rating, cover_image_url")
-    .eq("city", school.city)
-    .neq("slug", school.slug)
-    .not("total_fees_min", "is", null)
-    .limit(4);
+  // Related schools and the peer group come from the cached catalogue (no per-render
+  // queries against the heavy schools_with_details view). Same columns as before.
+  const catalogRows = (await loadCatalog().catch(() => [] as CatalogSchool[]))
+    .filter((c) => c.city === school.city && c.id !== school.id && c.feesMin != null)
+    .map((c) => ({
+      id: c.id, slug: c.slug, name: c.name, area: c.area, city: c.city,
+      total_fees_min: c.feesMin as number, total_fees_max: c.feesMax, avg_rating: c.rating,
+      review_count: c.reviewCount, cover_image_url: c.coverImage, curricula: c.curricula,
+    }));
+  const relatedSchools = [...catalogRows]
+    .sort((a, b) => Number(b.area === school.area) - Number(a.area === school.area))
+    .slice(0, 4);
 
   // ── Peer group: nearby schools on a comparable board and fee band ──────────
   const myMin: number | null = details?.total_fees_min ?? null;
@@ -544,31 +569,16 @@ export default async function SchoolProfilePage({
   const myMid = myMin != null && myMax != null ? (myMin + myMax) / 2 : null;
   let peers: any[] = [];
   try {
-    const cols = "id, slug, name, area, city, total_fees_min, total_fees_max, avg_rating, review_count";
-    let candidates: any[] = [];
-    if (school.area) {
-      const { data } = await supabase.from("schools_with_details").select(cols)
-        .eq("city", school.city).eq("area", school.area).neq("id", school.id)
-        .not("total_fees_min", "is", null).limit(40);
-      candidates = data ?? [];
-    }
+    let candidates: typeof catalogRows = [];
+    if (school.area) candidates = catalogRows.filter((c) => c.area === school.area).slice(0, 40);
     if (candidates.length < 8) {
-      let q = supabase.from("schools_with_details").select(cols)
-        .eq("city", school.city).neq("id", school.id).not("total_fees_min", "is", null);
-      if (myMid) q = q.gte("total_fees_min", Math.round(myMid * 0.5)).lte("total_fees_min", Math.round(myMid * 1.5));
-      const { data } = await q.limit(40);
       const have = new Set(candidates.map((c) => c.id));
-      candidates = [...candidates, ...(data ?? []).filter((c: any) => !have.has(c.id))];
+      const band = catalogRows.filter((c) => !have.has(c.id) &&
+        (!myMid || (c.total_fees_min >= Math.round(myMid * 0.5) && c.total_fees_min <= Math.round(myMid * 1.5))));
+      candidates = [...candidates, ...band.slice(0, 40)];
     }
     if (candidates.length > 0) {
-      const { data: candCurricula } = await supabase
-        .from("school_curricula").select("school_id, curriculum")
-        .in("school_id", candidates.map((c) => c.id));
-      const byId: Record<string, string[]> = {};
-      (candCurricula ?? []).forEach((r: any) => { (byId[r.school_id] ||= []).push(r.curriculum); });
-
       peers = candidates
-        .map((c) => ({ ...c, curricula: byId[c.id] ?? [] }))
         // A peer must share at least one board with this school (when we know it)
         .filter((c) => curricula.length === 0 || c.curricula.some((x: string) => curricula.includes(x)))
         .map((c) => {
@@ -1242,7 +1252,9 @@ export default async function SchoolProfilePage({
                     {admissionSummary.state === "upcoming" && "Contact the school to confirm the schedule."}
                     {admissionSummary.state === "waitlist" && "New applications are being added to the waitlist."}
                     {admissionSummary.state === "closed" &&
-                      `The latest window we have on record ended${admissionSummary.closesAt ? ` on ${formatAdmissionDate(admissionSummary.closesAt)}` : ""}. Dates for the next session haven't been published — enquire with the school directly.`}
+                      (isPastCycle(admissionSummary)
+                        ? `The latest window we have on record was for ${admissionYear}${admissionSummary.closesAt ? ` and ended on ${formatAdmissionDate(admissionSummary.closesAt)}` : ""}. The school hasn't published ${formatAcademicYear(admissionCycle())} dates with us yet — enquire with the school directly.`
+                        : `The ${admissionYear ? `${admissionYear} ` : ""}window ended${admissionSummary.closesAt ? ` on ${formatAdmissionDate(admissionSummary.closesAt)}` : ""}. Enquire with the school about late or waitlist places.`)}
                     {admissionSummary.state === "unknown" &&
                       "This school hasn't published its admission dates with us. Enquire with the school directly about the next intake."}
                   </p>

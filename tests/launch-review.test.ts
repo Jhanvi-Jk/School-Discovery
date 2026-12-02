@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cleanDescription, isSeedTemplate, isUsableDescription } from "@/lib/schoolText";
 import { formatFeesRange } from "@/lib/utils";
 import { gradeRangeLabel, gradeIndex, curriculumLabel, humaniseEnums } from "@/lib/schools/core";
-import { resolveAdmissionState, summarizeAdmissions, admissionLabel } from "@/lib/admissions";
+import { resolveAdmissionState, summarizeAdmissions, admissionLabel, admissionCycle } from "@/lib/admissions";
 
 describe("descriptions shown to parents", () => {
   it.each([
@@ -81,11 +81,22 @@ describe("admissions (today = 17 Nov 2026)", () => {
   it("a stale 'open' status can't produce an 'Admissions open 2026-27' badge", () => {
     const s = summarizeAdmissions([{ ...past, status: "open" }], today);
     expect(s.state).toBe("closed");
-    expect(admissionLabel(s)).toBe("Closed for 2025–26");
+    // A window from an earlier year must not read as current: name the cycle parents are in
+    expect(admissionLabel(s, today)).toBe("2027–28 dates not published");
+  });
+  it("a closed window of the current cycle keeps its year", () => {
+    const s = summarizeAdmissions([{ academic_year: "2027-28", status: "open", opens_at: "2026-09-01", closes_at: "2026-11-01" }], today);
+    expect(admissionLabel(s, today)).toBe("Closed for 2027–28");
+  });
+  it("the admission cycle moves to next year from September", () => {
+    expect(admissionCycle("2026-12-02")).toBe("2027-28");
+    expect(admissionCycle("2027-01-15")).toBe("2027-28");
+    expect(admissionCycle("2026-06-10")).toBe("2026-27");
+    expect(admissionCycle("2026-09-01")).toBe("2027-28");
   });
   it("a window that is actually running is open", () => {
     const s = summarizeAdmissions([{ academic_year: "2027-28", status: "upcoming", opens_at: "2026-11-01", closes_at: "2027-01-31" }], today);
-    expect(admissionLabel(s)).toBe("Admissions open 2027–28");
+    expect(admissionLabel(s, today)).toBe("Admissions open 2027–28");
   });
 });
 

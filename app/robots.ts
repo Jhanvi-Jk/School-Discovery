@@ -9,10 +9,10 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         disallow: [
-          // Internal API and Next.js build routes — never crawl
+          // Internal API and RSC payload endpoints — never crawl. /_next/static stays open:
+          // Googlebot needs the JS and CSS files to render pages the way visitors see them.
           "/api/",
-          "/_next/",
-          "/_next/data/",     // RSC payload endpoints — no SEO value
+          "/_next/data/",
           "/dashboard/",
           "/login",
           "/register",
@@ -34,9 +34,13 @@ export default function robots(): MetadataRoute.Robots {
           "/compare",
         ],
       },
-      // Block GPTBot and common AI scrapers separately to preserve crawl budget
+      // AI *training* crawlers are blocked. AI *search* crawlers (OAI-SearchBot, ChatGPT-User,
+      // Claude-SearchBot, Claude-User, PerplexityBot) and Googlebot/Bingbot fall under "*" and are
+      // allowed, so the site can still be found and cited in AI answers.
+      // ClaudeBot is Anthropic's current training crawler; anthropic-ai is its old name.
+      // Google-Extended only controls Gemini training/grounding, not Google Search.
       {
-        userAgent: ["GPTBot", "Google-Extended", "anthropic-ai", "CCBot"],
+        userAgent: ["GPTBot", "ClaudeBot", "anthropic-ai", "Google-Extended", "CCBot"],
         disallow: ["/"],
       },
     ],

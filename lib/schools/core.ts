@@ -23,7 +23,7 @@ export interface CatalogSchool {
   feesMax: number | null;
   rating: number | null;
   reviewCount: number;
-  admission: { state: AdmissionBadge; label: string | null };
+  admission: { state: AdmissionBadge; label: string | null; academicYear?: string | null };
   midYearOpen: boolean;
   /** Inclusive grade index ranges, see gradeIndex() */
   grades: [number, number][];
@@ -37,6 +37,8 @@ export interface CatalogSchool {
   coverImage: string | null;
   completeness: { score: number; missing: string[]; showVerified: boolean };
   createdAt: string | null;
+  /** Latest real change to this school's data (for sitemap lastmod); null when unknown */
+  updatedAt?: string | null;
 }
 
 // ── Slugs ────────────────────────────────────────────────────────────────────

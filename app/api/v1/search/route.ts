@@ -1,28 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { loadCatalog } from "@/lib/schools/catalog";
+import { searchScore } from "@/lib/schools/core";
+
+// Answered from the cached catalogue: fast, and hidden (unlisted) schools never appear.
+const CACHE_CONTROL = "public, s-maxage=300, stale-while-revalidate=900";
 
 export async function GET(request: NextRequest) {
-  const supabase = await createClient();
-  const q = request.nextUrl.searchParams.get("q") || "";
+  const q = (request.nextUrl.searchParams.get("q") || "").slice(0, 100);
 
-  if (!q || q.length < 2) {
+  if (q.trim().length < 2) {
     return NextResponse.json({ success: true, data: [] });
   }
 
   try {
-    const { data, error } = await supabase
-      .from("schools")
-      .select("id, slug, name, area, city, type, cover_image_url")
-      .ilike("name", `%${q}%`)
-      .limit(8);
+    const catalog = await loadCatalog();
+    const data = catalog
+      .map((s) => ({ s, score: searchScore(s, q) }))
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score || a.s.name.localeCompare(b.s.name))
+      .slice(0, 8)
+      .map(({ s }) => ({
+        id: s.id, slug: s.slug, name: s.name, area: s.area, city: s.city, type: s.type, cover_image_url: s.coverImage,
+      }));
 
-    if (error) throw error;
-
-    return NextResponse.json({ success: true, data: data || [] });
-  } catch (error) {
+    return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": CACHE_CONTROL } });
+  } catch {
     return NextResponse.json(
       { success: false, error: { code: "SEARCH_ERROR", message: "Search failed" } },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

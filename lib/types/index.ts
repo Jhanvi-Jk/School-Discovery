@@ -49,6 +49,8 @@ export interface SchoolSummary {
   website?: string | null;
   established_year?: number | null;
   annual_tuition_fees_min?: number | null;
+  /** Pre-computed by the catalogue (the card falls back to computing it from the fields above) */
+  completeness?: { score: number; missing: string[]; showVerified: boolean };
 }
 
 export interface SchoolFilters {

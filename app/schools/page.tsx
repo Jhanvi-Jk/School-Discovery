@@ -3,10 +3,11 @@
 import { headers } from "next/headers";
 import { SchoolsClient } from "@/components/schools/SchoolsClient";
 import { Footer } from "@/components/layout/Footer";
-import { createPublicClient } from "@/lib/supabase/public";
-import { parseSearchParams, searchSchools } from "@/lib/schools/search";
+import { parseSearchParams } from "@/lib/schools/search";
+import { searchCatalog } from "@/lib/schools/catalogSearch";
 import { getSiteStats, liveCityNames } from "@/lib/siteStats";
 import { SITE_URL } from "@/lib/site";
+import { ExploreGuide } from "@/components/seo/ExploreGuide";
 import type { SchoolSummary } from "@/lib/types";
 import type { Metadata } from "next";
 import { formatCount } from "@/lib/siteStats";
@@ -68,8 +69,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   let initialSchools: SchoolSummary[] = [];
   let initialTotal = 0;
   try {
-    const result = await searchSchools(
-      createPublicClient(),
+    const result = await searchCatalog(
       parseSearchParams(new URLSearchParams({ city: initialCity.dbName, page: "1", limit: "24" }))
     );
     initialSchools = result.schools as SchoolSummary[];
@@ -80,6 +80,22 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   }
 
   // JSON-LD ItemList — read from the HTML without executing JS
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Find and Compare Schools in India",
+    url: `${SITE_URL}/schools`,
+    description: `Compare ${formatCount(stats.total)} schools in ${liveCityNames(stats)} by curriculum, area, annual fees and admission status.`,
+    isPartOf: { "@type": "WebSite", name: "SchoolFind360", url: SITE_URL },
+    breadcrumb: {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+        { "@type": "ListItem", position: 2, name: "Schools in India", item: `${SITE_URL}/schools` },
+      ],
+    },
+  };
+
   const itemListSchema = {
     "@context": "https://schema.org",
     "@type": "ItemList",
@@ -95,6 +111,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
       <SchoolsClient
         initialSchools={initialSchools}
@@ -105,6 +122,7 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
         liveCityNames={liveCityNames(stats)}
         disableMap={isBot}
       />
+      <ExploreGuide liveCities={stats.liveCities} />
       <Footer />
     </>
   );

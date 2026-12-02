@@ -91,7 +91,7 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
       feesMax: num(d.total_fees_max),
       rating: reviewCount > 0 ? num(v.avg_rating) : null,
       reviewCount,
-      admission: { state, label: state === "unknown" ? null : admissionLabel(summary!) },
+      admission: { state, label: state === "unknown" ? null : admissionLabel(summary!), academicYear: summary?.academicYear ?? null },
       midYearOpen: admissions.midYearOpenIds.has(v.id),
       grades: (gradeByS.get(v.id) ?? []).map((g) => g.split(":").map(Number) as [number, number]),
       hasTransport: d.has_transport ?? null,
@@ -106,16 +106,28 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
         s.verification_status ? s.verification_status === "verified" : s.verified,
       ),
       createdAt: s.created_at ?? null,
+      updatedAt: [s.last_data_updated_at, s.updated_at, d.updated_at, s.created_at]
+        .filter((x): x is string => typeof x === "string" && x.length > 0).sort().pop() ?? null,
     });
   }
   return out;
 }
 
-const cachedCatalog = unstable_cache(loadCatalogUncached, ["school-catalog-v1"], { revalidate: 600, tags: ["schools"] });
+const cachedCatalog = unstable_cache(loadCatalogUncached, ["school-catalog-v2"], { revalidate: 600, tags: ["schools"] });
+
+// Per-instance memo in front of the data cache: concurrent requests on one server share a
+// single load, and the catalogue is still served if the data cache cannot store the entry
+// (Vercel's data cache refuses items over 2 MB). A failed load is never memoised.
+const MEMO_MS = 5 * 60 * 1000;
+let memo: { at: number; promise: Promise<CatalogSchool[]> } | null = null;
 
 /** Every listed school (all cities). Cached for 10 minutes and shared by every page. */
 export async function loadCatalog(): Promise<CatalogSchool[]> {
-  return cachedCatalog();
+  if (memo && Date.now() - memo.at < MEMO_MS) return memo.promise;
+  const promise = cachedCatalog();
+  memo = { at: Date.now(), promise };
+  promise.catch(() => { if (memo?.promise === promise) memo = null; });
+  return promise;
 }
 
 /** Listed schools in one city (by URL slug or CityConfig). */

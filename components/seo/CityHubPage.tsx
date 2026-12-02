@@ -7,7 +7,7 @@ import { loadCityCatalog } from "@/lib/schools/catalog";
 import { areaStats } from "@/lib/schools/core";
 import { getSiteStats, formatCount } from "@/lib/siteStats";
 import { BOARD_SLUGS, boardSlugFromDb, type CityConfig } from "@/lib/cities";
-import { formatFees } from "@/lib/utils";
+import { feeSummarySentence } from "@/lib/utils";
 import { SITE_URL } from "@/lib/site";
 
 const YEAR = new Date().getFullYear();
@@ -67,7 +67,7 @@ export async function CityHubPage({ city }: { city: CityConfig }) {
     },
     fees.length > 0 && {
       q: `What are typical school fees in ${city.label}?`,
-      a: `Among ${city.label} schools with published fees, annual fees start from ${formatFees(fees[0])} and go up to ${formatFees(fees[fees.length - 1])}; the middle school charges around ${formatFees(fees[Math.floor(fees.length / 2)])}. Confirm the full fee schedule with each school.`,
+      a: `${feeSummarySentence(fees, city.label)} Confirm the full fee schedule with each school.`,
     },
     {
       q: `When do school admissions open in ${city.label}?`,
@@ -78,7 +78,7 @@ export async function CityHubPage({ city }: { city: CityConfig }) {
   const jsonLd = [
     {
       "@context": "https://schema.org", "@type": "ItemList",
-      name: `Top Schools in ${city.label}`, numberOfItems: count,
+      name: `Featured schools in ${city.label}`, numberOfItems: top.length,
       itemListElement: top.map((s, i) => ({ "@type": "ListItem", position: i + 1, name: s.name, url: `${SITE_URL}/schools/${s.slug}` })),
     },
     {
@@ -140,7 +140,12 @@ export async function CityHubPage({ city }: { city: CityConfig }) {
           {top.length > 0 && (
             <section style={{ marginBottom: 40 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-                <h2 style={{ fontSize: 20, fontWeight: 700, color: "var(--dark)" }}>Top Schools in {city.label}</h2>
+                <div>
+                  <h2 style={{ fontSize: 20, fontWeight: 700, color: "var(--dark)" }}>Featured schools in {city.label}</h2>
+                  <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 4 }}>
+                    The most complete profiles, then parent rating. Schools cannot pay to appear here. <Link href="/how-we-verify" style={{ color: "var(--brown-dark)" }}>How we check data</Link>
+                  </p>
+                </div>
                 <Link href={`/schools?city=${city.slug}`} style={{ fontSize: 14, color: "var(--brown-dark)", fontWeight: 600 }}>View all →</Link>
               </div>
               <SchoolGrid schools={top} />

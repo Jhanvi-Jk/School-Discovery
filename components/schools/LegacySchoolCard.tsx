@@ -27,7 +27,7 @@ export function LegacySchoolCard({ school, highlighted }: SchoolCardProps) {
   const saved = isSaved(school.id);
 
   // "Verified" is only shown for profiles that are also filled in; the rest show how complete they are
-  const completeness = profileCompleteness(school, school.verified);
+  const completeness = school.completeness ?? profileCompleteness(school, school.verified);
   const commute = school.distance_km != null ? commuteEstimate(school.distance_km) : null;
 
   const handleCompare = () => {

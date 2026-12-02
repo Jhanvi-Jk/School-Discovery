@@ -1,9 +1,15 @@
 // One sitemap for the whole site. (Next.js only serves sitemap.ts — the old sitemap-hubs /
 // sitemap-areas / sitemap-schools files were never routes, so those URLs 404'd.)
 // A few thousand URLs is far below the 50,000 limit, so no index file is needed.
+//
+// Every school, area and board URL comes from the same cached catalogue the listings render,
+// so the sitemap can only list pages that exist (hidden and duplicate schools are excluded,
+// and area slugs are the canonical ones, never a URL that redirects).
+// lastModified is the date the data last changed, never the build time; pages without a
+// known content date have no lastModified at all (a false date makes search engines ignore it).
 import type { MetadataRoute } from "next";
-import { createPublicClient } from "@/lib/supabase/public";
-import { fetchAllRows } from "@/lib/supabase/fetchAll";
+import { loadCatalog } from "@/lib/schools/catalog";
+import { areaStats, type CatalogSchool } from "@/lib/schools/core";
 import { getSiteStats } from "@/lib/siteStats";
 import { BOARD_SLUGS, boardSlugFromDb } from "@/lib/cities";
 import { POSTS } from "@/lib/blog/posts";
@@ -14,14 +20,18 @@ export const revalidate = 3600;
 const STATIC_PAGES: [string, number][] = [
   ["/schools", 1.0], ["/quiz", 0.7], ["/blog", 0.8], ["/admission-calendar", 0.7],
   ["/tools/age-calculator", 0.6], ["/tools/documents-checklist", 0.6],
-  ["/how-we-verify", 0.5], ["/about", 0.4], ["/contact", 0.4], ["/schools/claim", 0.4],
+  ["/how-we-verify", 0.5], ["/about", 0.4], ["/contact", 0.4],
   ["/privacy", 0.3], ["/terms", 0.3],
 ];
 
+const latest = (schools: CatalogSchool[]): Date | undefined => {
+  const max = schools.map((s) => s.updatedAt ?? "").filter(Boolean).sort().pop();
+  return max ? new Date(max) : undefined;
+};
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   const urls: MetadataRoute.Sitemap = STATIC_PAGES.map(([path, priority]) => ({
-    url: `${SITE_URL}${path}`, lastModified: now, changeFrequency: "weekly", priority,
+    url: `${SITE_URL}${path}`, changeFrequency: "weekly", priority,
   }));
 
   POSTS.forEach((p) => urls.push({
@@ -29,50 +39,44 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   try {
-    const stats = await getSiteStats();
-    const supabase = createPublicClient();
+    const [stats, catalog] = await Promise.all([getSiteStats(), loadCatalog()]);
+    const all = latest(catalog);
+    if (all) urls[0].lastModified = all; // /schools changes whenever any school does
 
-    // Only listed schools (the view excludes hidden ones) of cities that are actually live
-    type Row = {
-      slug: string; city: string; area: string | null; curricula?: string[] | null;
-      last_data_updated_at: string | null; created_at?: string | null; review_count: number | null; avg_rating: number | null; total_fees_min: number | null;
-    };
-    const load = (cols: string) => fetchAllRows<Row>((from, to) =>
-      supabase.from("schools_with_details").select(cols).order("slug").range(from, to) as any
-    );
-    // curricula / created_at come from newer view versions; older ones still get a valid sitemap
-    const rows = await load("slug, city, area, curricula, last_data_updated_at, created_at, review_count, avg_rating, total_fees_min")
-      .catch(() => load("slug, city, area, review_count, avg_rating, total_fees_min"));
+    for (const city of stats.liveCities) {
+      const schools = catalog.filter((s) => s.city.toLowerCase() === city.dbName.toLowerCase());
+      urls.push({ url: `${SITE_URL}/schools/${city.slug}`, lastModified: latest(schools), changeFrequency: "weekly", priority: 0.92 });
 
-    const liveByDb = new Map(stats.liveCities.map((c) => [c.dbName, c]));
-    const hubSeen = new Set<string>();
-    const add = (path: string, priority: number, freq: "weekly" | "monthly" = "monthly") => {
-      if (hubSeen.has(path)) return;
-      hubSeen.add(path);
-      urls.push({ url: `${SITE_URL}${path}`, lastModified: now, changeFrequency: freq, priority });
-    };
-
-    stats.liveCities.forEach((c) => add(`/schools/${c.slug}`, 0.92, "weekly"));
-
-    for (const r of rows) {
-      const city = liveByDb.get(r.city);
-      if (!city) continue;
-
-      // Thin profiles (no fee data) stay out of the sitemap but remain reachable
-      if (r.total_fees_min) {
+      // Board pages exist only for boards that have at least one school here
+      const boards = new Set(schools.flatMap((s) => s.curricula));
+      for (const b of [...boards].sort()) {
+        const slug = boardSlugFromDb(b);
+        if (!BOARD_SLUGS[slug]) continue;
         urls.push({
-          url: `${SITE_URL}/schools/${r.slug}`,
-          lastModified: new Date(r.last_data_updated_at ?? r.created_at ?? now),
-          changeFrequency: (r.review_count ?? 0) > 0 ? "weekly" : "monthly",
-          priority: r.avg_rating && r.avg_rating >= 4 ? 0.8 : 0.65,
+          url: `${SITE_URL}/schools/${city.slug}/${slug}`,
+          lastModified: latest(schools.filter((s) => s.curricula.includes(b))),
+          changeFrequency: "monthly", priority: 0.78,
         });
       }
-      if (r.area) add(`/schools/${city.slug}/${r.area.toLowerCase().replace(/\s+/g, "-")}`, 0.72);
-      // Board pages exist only for boards that have at least one school here
-      (r.curricula ?? []).forEach((b) => {
-        const slug = boardSlugFromDb(b);
-        if (BOARD_SLUGS[slug]) add(`/schools/${city.slug}/${slug}`, 0.78);
-      });
+
+      for (const area of areaStats(schools)) {
+        urls.push({
+          url: `${SITE_URL}/schools/${city.slug}/${area.slug}`,
+          lastModified: latest(schools.filter((s) => s.areaSlug === area.slug)),
+          changeFrequency: "monthly", priority: 0.72,
+        });
+      }
+
+      // Thin profiles (no fee data) stay out of the sitemap but remain reachable by links
+      for (const s of schools) {
+        if (s.feesMin == null && s.feesMax == null) continue;
+        urls.push({
+          url: `${SITE_URL}/schools/${s.slug}`,
+          lastModified: s.updatedAt ? new Date(s.updatedAt) : undefined,
+          changeFrequency: s.reviewCount > 0 ? "weekly" : "monthly",
+          priority: s.rating && s.rating >= 4 ? 0.8 : 0.65,
+        });
+      }
     }
   } catch (e) {
     // Static pages are still returned if the database is unreachable

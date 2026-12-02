@@ -7,7 +7,7 @@ import { loadCityCatalog } from "@/lib/schools/catalog";
 import { areaStats, type CatalogSchool } from "@/lib/schools/core";
 import { BOARD_INFO } from "@/lib/seo/boards";
 import { BOARD_SLUGS, type CityConfig } from "@/lib/cities";
-import { formatFees } from "@/lib/utils";
+import { feeSummarySentence, formatFees } from "@/lib/utils";
 import { SITE_URL } from "@/lib/site";
 
 const YEAR = new Date().getFullYear();
@@ -19,9 +19,11 @@ export interface BoardPageData {
   feeMedian: number | null;
   feeLow: number | null;
   feeHigh: number | null;
+  /** Lowest published annual fee of each school with fees, ascending */
+  fees: number[];
 }
 
-const EMPTY_BOARD_DATA: BoardPageData = { count: 0, schools: [], areas: [], feeMedian: null, feeLow: null, feeHigh: null };
+const EMPTY_BOARD_DATA: BoardPageData = { count: 0, schools: [], areas: [], feeMedian: null, feeLow: null, feeHigh: null, fees: [] };
 
 export async function loadBoardPageData(city: CityConfig, boardDb: string): Promise<BoardPageData> {
   try {
@@ -44,6 +46,7 @@ async function loadBoardPageDataUnsafe(city: CityConfig, boardDb: string): Promi
     schools: top.slice(0, 24),
     areas: areaStats(matching).slice(0, 12).map((a) => [a.name, a.count, a.slug] as [string, number, string]),
     feeMedian: fees.length ? fees[Math.floor(fees.length / 2)] : null,
+    fees,
     feeLow: fees.length ? fees[0] : null,
     feeHigh: fees.length ? fees[fees.length - 1] : null,
   };
@@ -66,7 +69,7 @@ export function boardFaqs(city: CityConfig, boardDb: string, d: BoardPageData) {
   if (d.feeMedian && d.feeLow && d.feeHigh) {
     faqs.push({
       q: `What are the fees at ${info.name} schools in ${city.label}?`,
-      a: `Among the ${info.name} schools in ${city.label} with published fees, annual fees start from ${formatFees(d.feeLow)} and go up to ${formatFees(d.feeHigh)}; the middle school charges around ${formatFees(d.feeMedian)}. Always confirm the full fee schedule — including development, transport and activity fees — with the school.`,
+      a: `${feeSummarySentence(d.fees, `${info.name} ${city.label}`)} Always confirm the full fee schedule — including development, transport and activity fees — with the school.`,
     });
   }
   faqs.push({
@@ -164,8 +167,11 @@ export async function BoardLandingPage({ city, boardSlug }: { city: CityConfig; 
           {d.schools.length > 0 ? (
             <section aria-labelledby="school-list" style={{ marginBottom: 28 }}>
               <h2 id="school-list" style={{ fontSize: 20, fontWeight: 800, color: "var(--dark)", marginBottom: 14 }}>
-                Top {info.name} schools in {city.label}
+                Featured {info.name} schools in {city.label}
               </h2>
+              <p style={{ fontSize: 13, color: "var(--muted)", margin: "-8px 0 14px" }}>
+                The most complete profiles, then parent rating. Schools cannot pay to appear here.
+              </p>
               <SchoolGrid schools={d.schools} />
               {d.count > d.schools.length && (
                 <p style={{ marginTop: 14, fontSize: 13 }}>
