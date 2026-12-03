@@ -1,4 +1,5 @@
 @import "leaflet/dist/leaflet.css";
+@import "leaflet.markercluster/dist/MarkerCluster.css";
 
 @tailwind base;
 @tailwind components;
@@ -372,12 +373,13 @@ input { font-family: inherit; }
 /* ── Explore header ───────────────────────────────────────── */
 .explore-header {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 .explore-header h2 { font-size: 20px; font-weight: 800; color: var(--dark); }
 .explore-header p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.explore-header .results-count { font-size: 14px; font-weight: 600; color: var(--dark); margin-top: 0; }
 .view-toggle {
   display: flex;
   border: 1px solid var(--beige-500);
@@ -1148,19 +1150,25 @@ body.map-expanded .map-box {
 .btn-secondary:hover { border-color: var(--brown-dark); }
 
 /* ── Floating "report an issue" button ────────────────────── */
+/* Report-an-issue: a quiet round icon in the bottom-LEFT corner, away from Compare, the
+   compare tray and the map attribution (all on the right). The label slides out on
+   hover / keyboard focus so it never covers content. */
 .report-fab {
-  position: fixed; bottom: 80px; right: 16px; z-index: 999;
-  min-width: 44px; height: 44px; padding: 0 14px; border-radius: 99px;
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  background: var(--dark); color: white; border: none; cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.25); font-size: 13px; font-weight: 700;
-  transition: background 0.15s;
+  position: fixed; bottom: 84px; left: 14px; z-index: 900;
+  height: 38px; min-width: 38px; padding: 0 11px; border-radius: 99px;
+  display: flex; align-items: center; gap: 0;
+  background: var(--beige-100) !important; color: var(--muted);
+  border: 1px solid var(--beige-500); cursor: pointer;
+  box-shadow: 0 2px 8px rgba(44, 24, 16, 0.12); font-size: 12px; font-weight: 600; font-family: inherit;
+  opacity: 0.85; transition: opacity 0.15s, gap 0.15s, box-shadow 0.15s;
 }
-.report-fab-label { display: none; }
-@media (min-width: 640px) {
-  .report-fab { bottom: 20px; }
-  .report-fab-label { display: inline; }
-}
+.report-fab svg { color: var(--muted); stroke: currentColor; flex-shrink: 0; }
+.report-fab-label { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width 0.2s ease; }
+.report-fab:hover, .report-fab:focus-visible { opacity: 1; gap: 6px; color: var(--brown-dark); box-shadow: 0 4px 14px rgba(44, 24, 16, 0.18); }
+.report-fab:hover svg, .report-fab:focus-visible svg { color: var(--brown-dark); }
+.report-fab:hover .report-fab-label, .report-fab:focus-visible .report-fab-label { max-width: 160px; }
+@media (min-width: 1025px) { .report-fab { bottom: 18px; left: 18px; } }
+body.map-expanded .report-fab { display: none; }
 
 /* ── Server-rendered listing pages (city / area / board) ─────────── */
 .listing-page { background: var(--beige-100); min-height: 100vh; }
@@ -1190,3 +1198,31 @@ body.map-expanded .map-box {
   border: 1px solid var(--beige-400); border-radius: 99px; padding: 5px 14px; text-decoration: none;
 }
 .pill-links a:hover, .pill-links a.strong { color: var(--brown-dark); border-color: var(--beige-500); }
+
+
+/* ── Explore map: muted tiles, school dots and clusters in the site palette ── */
+.sf-tiles { filter: grayscale(0.85) sepia(0.22) brightness(1.04) contrast(0.88); }
+.sf-pin span {
+  display: block; border-radius: 50%;
+  background: #8B4A2B; border: 2px solid #FBF7F1;
+  box-shadow: 0 0 0 1px rgba(44, 24, 16, 0.55), 0 1px 3px rgba(44, 24, 16, 0.3);
+  transition: transform 0.15s ease;
+}
+.sf-pin:hover span, .sf-pin:focus span { transform: scale(1.25); }
+.sf-cluster span {
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  background: rgba(44, 24, 16, 0.88); color: #FBF7F1;
+  font: 700 12px/1 inherit; font-family: inherit;
+  border: 3px solid rgba(251, 247, 241, 0.9);
+  box-shadow: 0 0 0 4px rgba(139, 74, 43, 0.25), 0 2px 6px rgba(44, 24, 16, 0.3);
+}
+.sf-popup { min-width: 160px; }
+.sf-popup-name { font-weight: 700; font-size: 13px; margin: 0 0 2px; color: #2C1810; }
+.sf-popup-area { font-size: 12px; color: #7a6a5a; margin: 0 0 8px; }
+.sf-popup-btn {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 5px 10px;
+  border-radius: 8px; font-size: 12px; font-weight: 600; text-align: center; cursor: pointer;
+  border: 1px solid #2C1810; background: transparent; color: #2C1810 !important; text-decoration: none;
+  font-family: inherit;
+}
+.sf-popup-primary { background: #2C1810; color: #fff !important; }

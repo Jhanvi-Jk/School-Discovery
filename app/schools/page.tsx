@@ -1,6 +1,7 @@
 // Server component — renders the first page of results into the HTML, so crawlers and
 // slow connections get real school cards instead of a "Finding schools…" placeholder.
 import { headers } from "next/headers";
+import { jsonLd } from "@/lib/jsonLd";
 import { SchoolsClient } from "@/components/schools/SchoolsClient";
 import { Footer } from "@/components/layout/Footer";
 import { parseSearchParams } from "@/lib/schools/search";
@@ -111,8 +112,8 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(collectionSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(itemListSchema) }} />
       <SchoolsClient
         initialSchools={initialSchools}
         initialTotal={initialTotal}

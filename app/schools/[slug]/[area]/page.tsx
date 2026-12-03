@@ -4,6 +4,7 @@
 // Only activated for known city slugs; redirects to 404 for unknown city/area combos.
 
 import type { Metadata } from "next";
+import { jsonLd } from "@/lib/jsonLd";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, MapPin, IndianRupee, Star } from "lucide-react";
@@ -227,9 +228,9 @@ export default async function AreaPage({
     return (
       <>
         {itemListSchema && (
-          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListSchema) }} />
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(itemListSchema) }} />
         )}
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }} />
         {!hasResults && <meta name="robots" content="noindex, follow" />}
 
         <Header />
@@ -421,8 +422,8 @@ export default async function AreaPage({
 
     return (
       <>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqSchema) }} />
 
         <Header />
         <main style={{ background: "var(--beige-100)", minHeight: "100vh" }}>

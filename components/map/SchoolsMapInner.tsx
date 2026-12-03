@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SchoolSummary } from "@/lib/types";
 import { useCityStore, CITY_CENTERS, type CityKey } from "@/store/cityStore";
 
@@ -302,20 +302,6 @@ const CITY_BOUNDARIES: Record<CityKey, [number, number][]> = {
   ],
 };
 
-// ── Pin sizing by zoom level ─────────────────────────────────
-const PIN_MIN_ZOOM = 9;   // stop shrinking below this zoom
-const PIN_MAX_ZOOM = 15;  // stop growing above this zoom
-const PIN_MIN_W   = 13;   // px at minimum zoom
-const PIN_MAX_W   = 34;   // px at maximum zoom
-
-function getPinDims(zoom: number): [number, number] {
-  const z = Math.min(Math.max(zoom, PIN_MIN_ZOOM), PIN_MAX_ZOOM);
-  const t = (z - PIN_MIN_ZOOM) / (PIN_MAX_ZOOM - PIN_MIN_ZOOM);
-  const w = Math.round(PIN_MIN_W + t * (PIN_MAX_W - PIN_MIN_W));
-  const h = Math.round(w * (28 / 22));
-  return [w, h];
-}
-
 interface Props {
   schools: SchoolSummary[];
   onSchoolClick?: (slug: string) => void;
@@ -326,17 +312,47 @@ interface Props {
 export default function SchoolsMapInner({ schools, onSchoolClick, listedSlugs }: Props) {
   const [MC, setMC] = useState<any>(null);
   const [L, setL]   = useState<any>(null);
-  const [zoom, setZoom] = useState(11);
+  const [Cluster, setCluster] = useState<any>(null);
   const [expanded, setExpanded] = useState(false);
   const mapRef = useRef<any>(null);
   const { selectedCity } = useCityStore();
 
   useEffect(() => {
-    Promise.all([import("react-leaflet"), import("leaflet")]).then(([rl, leaflet]) => {
-      setMC(rl);
-      setL(leaflet.default);
-    });
+    Promise.all([import("react-leaflet"), import("leaflet")])
+      // markercluster extends the global L, so it loads after leaflet
+      .then(async ([rl, leaflet]) => {
+        const cl = await import("@/components/map/SchoolClusterLayer");
+        setMC(rl);
+        setL(leaflet.default);
+        setCluster(() => cl.SchoolClusterLayer);
+      });
   }, []);
+
+  // Pin positions. Priority: hardcoded override → DB coords → a known neighbourhood centre,
+  // fanned out on a golden-angle spiral. A school with none of these gets no pin: placing it
+  // on the city centre (or, for other cities, on Bengaluru) would show it in the wrong place.
+  const pins = useMemo(() => {
+    const placed: Record<string, number> = {};
+    const out: { id: string; slug: string; name: string; area: string | null; pos: [number, number] }[] = [];
+    for (const school of schools) {
+      let pos: [number, number] | null = null;
+      const override = GPS_OVERRIDES[school.slug];
+      if (override) pos = override;
+      else if (school.latitude && school.longitude) pos = [Number(school.latitude), Number(school.longitude)];
+      else {
+        const base = school.city === "Bengaluru" && school.area ? AREA_COORDS[school.area] : undefined;
+        if (base) {
+          const idx = placed[school.area!] || 0;
+          placed[school.area!] = idx + 1;
+          const angle  = idx * 2.3999632; // ~137.5° in radians
+          const radius = 0.004 * Math.sqrt(idx);
+          pos = idx === 0 ? [base[0], base[1]] : [base[0] + radius * Math.sin(angle), base[1] + radius * Math.cos(angle)];
+        }
+      }
+      if (pos) out.push({ id: school.id, slug: school.slug, name: school.name, area: school.area, pos });
+    }
+    return out;
+  }, [schools]);
 
   // Fly to selected city whenever it changes
   useEffect(() => {
@@ -369,7 +385,7 @@ export default function SchoolsMapInner({ schools, onSchoolClick, listedSlugs }:
     };
   }, [expanded]);
 
-  if (!MC || !L) {
+  if (!MC || !L || !Cluster) {
     return (
       <div style={{ width:"100%", height:"100%", display:"flex", alignItems:"center", justifyContent:"center", background:"var(--beige-300)" }}>
         <div style={{ textAlign:"center" }}>
@@ -380,29 +396,15 @@ export default function SchoolsMapInner({ schools, onSchoolClick, listedSlugs }:
     );
   }
 
-  const { MapContainer, TileLayer, Polygon, Marker, Popup, useMapEvents } = MC;
+  const { MapContainer, TileLayer, Polygon, useMapEvents } = MC;
 
   // Tracks zoom and stores map instance for invalidateSize
   function ZoomTracker() {
-    const map = useMapEvents({ zoom: (e: any) => setZoom(e.target.getZoom()) });
+    const map = useMapEvents({});
     useEffect(() => { mapRef.current = map; }, [map]);
     return null;
   }
 
-  const [pinW, pinH] = getPinDims(zoom);
-
-  const schoolIcon = L.divIcon({
-    html: `<div style="width:${pinW}px;height:${pinH}px;display:flex;align-items:flex-start;justify-content:center;">
-      <svg width="${pinW}" height="${pinH}" viewBox="0 0 22 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M11 0C4.925 0 0 4.925 0 11c0 7.667 11 17 11 17s11-9.333 11-17C22 4.925 17.075 0 11 0z" fill="#FFB3C6" stroke="#e05c80" stroke-width="1.5"/>
-        <circle cx="11" cy="11" r="4" fill="white" opacity="0.85"/>
-      </svg>
-    </div>`,
-    iconSize: [pinW, pinH], iconAnchor: [pinW / 2, pinH], className: "",
-  });
-
-  // Deduplicate stacked markers
-  const placed: Record<string, number> = {};
 
   return (
     // Outer wrapper: handles fixed/relative positioning — NO overflow:hidden so buttons aren't clipped
@@ -425,12 +427,13 @@ export default function SchoolsMapInner({ schools, onSchoolClick, listedSlugs }:
         zoomControl={true}
       >
         <ZoomTracker />
-        {/* Base tile — CartoDB's basemaps.cartocdn.com now requires an API key
-            (returns an "API KEY REQUIRED" watermark tile for anonymous requests),
-            so we use OpenStreetMap's free standard tiles, same as BangaloreMap.tsx. */}
+        {/* Base tiles: OpenStreetMap, toned to the site's cream palette with a CSS filter
+            (.sf-tiles in globals.css). CARTO Positron and Mapbox Light would need an API key:
+            CARTO now returns an "API KEY REQUIRED" tile to anonymous requests (checked Dec 2026). */}
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          className="sf-tiles"
           maxZoom={19}
         />
 
@@ -451,59 +454,8 @@ export default function SchoolsMapInner({ schools, onSchoolClick, listedSlugs }:
           />
         ))}
 
-        {/* School markers — golden-angle phyllotaxis spread per area */}
-        {schools.map((school) => {
-          const area  = school.area || "";
-          const base  = AREA_COORDS[area] || [12.9716, 77.5946];
-          const idx   = placed[area] || 0;
-          placed[area] = idx + 1;
-          // Priority: hardcoded override → DB coords → area centre spread
-          let pos: [number, number];
-          const override = GPS_OVERRIDES[school.slug];
-          if (override) {
-            pos = override;
-          } else if (school.latitude && school.longitude) {
-            pos = [school.latitude, school.longitude];
-          } else if (idx === 0) {
-            pos = [base[0], base[1]];
-          } else {
-            // Golden angle spiral so markers fan out naturally, not in a line
-            const angle  = idx * 2.3999632; // ~137.5° in radians
-            const radius = 0.004 * Math.sqrt(idx);
-            pos = [base[0] + radius * Math.sin(angle), base[1] + radius * Math.cos(angle)];
-          }
-          return (
-            <Marker key={school.id} position={pos} icon={schoolIcon}>
-              {/* Clicking a pin just opens this popup — it's the user's choice
-                  whether to scroll to the card or jump to the full profile. */}
-              <Popup>
-                <div style={{ minWidth:160 }}>
-                  <p style={{ fontWeight:700, fontSize:13, marginBottom:4 }}>{school.name}</p>
-                  <p style={{ color:"#7a6a5a", fontSize:12, marginBottom:8 }}>{school.area}</p>
-                  <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-                    {(!listedSlugs || listedSlugs.includes(school.slug)) && (
-                    <button
-                      onClick={() => onSchoolClick?.(school.slug)}
-                      style={{
-                        display:"block", background:"#2C1810", color:"white",
-                        borderRadius:8, padding:"5px 10px", fontSize:12,
-                        textAlign:"center", border:"none", fontWeight:600, cursor:"pointer", width:"100%",
-                      }}>
-                      Scroll to Card
-                    </button>
-                    )}
-                    <a href={`/schools/${school.slug}`} style={{
-                      display:"block", background:"transparent", color:"#2C1810",
-                      borderRadius:8, padding:"5px 10px", fontSize:12,
-                      textAlign:"center", textDecoration:"none", fontWeight:600,
-                      border:"1px solid #2C1810",
-                    }}>View Profile</a>
-                  </div>
-                </div>
-              </Popup>
-            </Marker>
-          );
-        })}
+        {/* School pins, clustered when zoomed out */}
+        <Cluster pins={pins} listedSlugs={listedSlugs} onSchoolClick={onSchoolClick} />
       </MapContainer>
       </div>{/* end inner clip wrapper */}
 
@@ -554,14 +506,23 @@ export default function SchoolsMapInner({ schools, onSchoolClick, listedSlugs }:
       <div className="map-legend">
         <div className="leg-title">Map Legend</div>
         <div className="leg-item">
-          <div className="leg-dot" style={{ background:"#FFB3C6", border:"1.5px solid #e05c80" }} />
+          <div className="leg-dot" style={{ background:"#8B4A2B", border:"2px solid #FBF7F1" , boxShadow:"0 0 0 1px #8B4A2B" }} />
           School
+        </div>
+        <div className="leg-item">
+          <div className="leg-dot" style={{ background:"#2C1810", width:14, height:14, color:"#fff", fontSize:8, display:"flex", alignItems:"center", justifyContent:"center" }}>n</div>
+          Group of schools
         </div>
         <div style={{ height:1, background:"#e5e5e5", margin:"6px 0" }} />
         <div className="leg-item">
           <svg width="18" height="10"><line x1="0" y1="5" x2="18" y2="5" stroke="#5C2E0A" strokeWidth="1.5"/></svg>
           City boundary
         </div>
+        {pins.length < schools.length && (
+          <p style={{ fontSize: 10, color: "#7a6a5a", marginTop: 6, maxWidth: 150, lineHeight: 1.35 }}>
+            {pins.length} of {schools.length} schools have a known location
+          </p>
+        )}
       </div>
     </div>
   );

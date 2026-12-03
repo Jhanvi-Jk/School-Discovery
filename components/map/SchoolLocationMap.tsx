@@ -10,7 +10,7 @@ interface Props {
 
 // Same pin artwork as the explore map so the two feel like one product
 const PIN_SVG = `<svg width="30" height="38" viewBox="0 0 22 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <path d="M11 0C4.925 0 0 4.925 0 11c0 7.667 11 17 11 17s11-9.333 11-17C22 4.925 17.075 0 11 0z" fill="#FFB3C6" stroke="#e05c80" stroke-width="1.5"/>
+  <path d="M11 0C4.925 0 0 4.925 0 11c0 7.667 11 17 11 17s11-9.333 11-17C22 4.925 17.075 0 11 0z" fill="#8B4A2B" stroke="#FBF7F1" stroke-width="1.5"/>
   <circle cx="11" cy="11" r="4" fill="white" opacity="0.85"/>
 </svg>`;
 
@@ -29,8 +29,8 @@ export function SchoolLocationMap({ latitude, longitude, name }: Props) {
       map = L.map(containerRef.current, { scrollWheelZoom: false }).setView([latitude, longitude], 15);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        subdomains: "abc",
         maxZoom: 19,
+        className: "sf-tiles",
       }).addTo(map);
       L.marker([latitude, longitude], {
         title: name,

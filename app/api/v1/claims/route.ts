@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isRateLimited, TOO_MANY } from "@/lib/rateLimit";
 import { escapeHtml, notifyAdmin } from "@/lib/notify";
 
 const schema = z.object({
@@ -13,6 +14,7 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (isRateLimited(req, "claims")) return NextResponse.json(TOO_MANY, { status: 429 });
   const supabase: any = await createClient(); // tables added after the generated Database types
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ success: false, error: "Please sign in to claim a profile." }, { status: 401 });

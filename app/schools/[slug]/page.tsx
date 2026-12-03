@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { jsonLd } from "@/lib/jsonLd";
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -644,16 +645,16 @@ export default async function SchoolProfilePage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schoolSchema) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(schoolSchema) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }}
       />
       {faqSchema && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          dangerouslySetInnerHTML={{ __html: jsonLd(faqSchema) }}
         />
       )}
       <Header />

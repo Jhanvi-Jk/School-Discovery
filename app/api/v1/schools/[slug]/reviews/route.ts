@@ -53,7 +53,8 @@ export async function GET(
     .order("created_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error("[reviews] list failed:", error.message);
+    return NextResponse.json({ success: false, error: "Reviews couldn't be loaded" }, { status: 500 });
   }
 
   const allReviews = (reviews || [])

@@ -1,17 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { z } from "zod";
 import { escapeHtml, notifyAdmin } from "@/lib/notify";
+import { isRateLimited, TOO_MANY } from "@/lib/rateLimit";
+
+const schema = z.object({
+  bugType: z.string().trim().max(60).optional(),
+  context: z.string().trim().max(500).optional().nullable(),
+  description: z.string().trim().min(1).max(4000),
+  wantContact: z.boolean().nullable().optional(),
+  email: z.string().trim().max(200).optional(),
+}).refine((d) => !d.wantContact || !d.email || z.string().email().safeParse(d.email).success, { path: ["email"] });
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { bugType, context, description, wantContact, email } = body;
-
-    if (!description?.trim()) {
-      return NextResponse.json({ error: "Description required" }, { status: 400 });
+    if (isRateLimited(req, "bug-report")) return NextResponse.json(TOO_MANY, { status: 429 });
+    const parsed = schema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Please describe the problem (up to 4000 characters)." }, { status: 400 });
     }
+    const { bugType, context, description, wantContact, email } = parsed.data;
 
-    const payload = {
+    // bug_reports was added after the generated Database types
+    const payload: any = {
       bug_type:     bugType || "general",
       context:      context || null,
       description:  description.trim(),

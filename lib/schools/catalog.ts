@@ -123,6 +123,12 @@ let memo: { at: number; promise: Promise<CatalogSchool[]> } | null = null;
 
 /** Every listed school (all cities). Cached for 10 minutes and shared by every page. */
 export async function loadCatalog(): Promise<CatalogSchool[]> {
+  // Local UI testing without database access: SF_CATALOG_FIXTURE=/path/catalog.json
+  // (a CatalogSchool[] file). Never set in production.
+  if (process.env.SF_CATALOG_FIXTURE) {
+    const { readFile } = await import("node:fs/promises");
+    return JSON.parse(await readFile(process.env.SF_CATALOG_FIXTURE, "utf8")) as CatalogSchool[];
+  }
   if (memo && Date.now() - memo.at < MEMO_MS) return memo.promise;
   const promise = cachedCatalog();
   memo = { at: Date.now(), promise };

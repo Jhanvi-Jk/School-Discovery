@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { jsonLd } from "@/lib/jsonLd";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ContentPage } from "@/components/layout/ContentPage";
@@ -57,9 +58,9 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
-      {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }} />
+      {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(faqSchema) }} />}
       <ContentPage eyebrow={post.category} title={post.title} lead={post.description}>
         <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 14 }}>
           <Link href="/blog" style={{ fontWeight: 600 }}>← All guides</Link> · {post.readingMinutes} min read · Published {new Date(post.published).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}

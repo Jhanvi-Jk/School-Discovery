@@ -64,3 +64,25 @@ describe("fee statistics wording", () => {
   });
   it("returns null without fees", () => expect(feeSummarySentence([], "Delhi")).toBeNull());
 });
+
+describe("inline JSON-LD", () => {
+  it("cannot close the script tag and still parses to the same data", async () => {
+    const { jsonLd } = await import("@/lib/jsonLd");
+    const data = { name: "A </script><script>alert(1)</script> & B", s: "x y" };
+    const out = jsonLd(data);
+    expect(out).not.toMatch(/<\/script/i);
+    expect(out).not.toContain("<");
+    expect(JSON.parse(out)).toEqual(data);
+  });
+});
+
+describe("post-login redirect", () => {
+  it("only allows same-site paths", async () => {
+    const { safeNextPath } = await import("@/lib/safeNext");
+    expect(safeNextPath("/dashboard/saved")).toBe("/dashboard/saved");
+    expect(safeNextPath("//evil.com")).toBe("/dashboard");
+    expect(safeNextPath("/\\evil.com")).toBe("/dashboard");
+    expect(safeNextPath("/\t/evil.com")).toBe("/dashboard");
+    expect(safeNextPath("https://evil.com")).toBe("/dashboard");
+  });
+});

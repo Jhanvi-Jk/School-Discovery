@@ -16,6 +16,8 @@ export default function robots(): MetadataRoute.Robots {
           "/dashboard/",
           "/login",
           "/register",
+          "/forgot-password",
+          "/reset-password",
 
           // Low-value filter combos that create infinite duplicate content.
           // Canonical tags on clean URLs already cover the indexable versions.

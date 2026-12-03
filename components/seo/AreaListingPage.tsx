@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { jsonLd } from "@/lib/jsonLd";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { ChevronRight, Map as MapIcon } from "lucide-react";
@@ -93,7 +94,7 @@ export async function AreaListingPage({ citySlug, areaSlug }: { citySlug: string
   const exploreHref = `/schools?city=${city.slug}&area=${slug}`;
   const boards = boardCounts(schools);
 
-  const jsonLd = [
+  const ldBlocks = [
     {
       "@context": "https://schema.org", "@type": "BreadcrumbList",
       itemListElement: [
@@ -112,7 +113,7 @@ export async function AreaListingPage({ citySlug, areaSlug }: { citySlug: string
 
   return (
     <>
-      {jsonLd.map((j, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(j) }} />)}
+      {ldBlocks.map((j, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(j) }} />)}
       <Header />
       <main className="listing-page">
         <div className="listing-hero">

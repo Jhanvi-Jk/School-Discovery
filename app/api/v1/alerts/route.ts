@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isRateLimited, TOO_MANY } from "@/lib/rateLimit";
 import { INDIAN_MOBILE, normalisePhone } from "@/lib/notify";
 
 // Admission-deadline alerts by email and/or WhatsApp. Consent is explicit and recorded.
@@ -17,6 +18,7 @@ const schema = z.object({
   .refine((d) => d.channel === "email" || (!!d.phone && INDIAN_MOBILE.test(d.phone)), { message: "Enter a valid 10-digit mobile number", path: ["phone"] });
 
 export async function POST(req: NextRequest) {
+  if (isRateLimited(req, "alerts")) return NextResponse.json(TOO_MANY, { status: 429 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     const msg = parsed.error.issues[0]?.message || "Please check your details.";

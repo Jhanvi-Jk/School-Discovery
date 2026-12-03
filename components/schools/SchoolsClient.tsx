@@ -200,7 +200,7 @@ export function SchoolsClient({
   initialSchools = [], initialTotal = 0, disableMap = false,
   initialCity = "bangalore", cityStats = [], totalSchools = 0, liveCityNames = "",
 }: SchoolsClientProps) {
-  const { filters, sort, setFilter, setSort } = useFilterStore();
+  const { filters, sort, setFilter, setSort, resetFilters, activeFilterCount } = useFilterStore();
   const { selectedCity: storedCity, setCity, clearCity } = useCityStore();
   const { isSaved, savedCity, savedFilters } = useSavedPrefsStore();
   const { home, setHome, clearHome } = useHomeStore();
@@ -219,6 +219,7 @@ export function SchoolsClient({
   const [mapSchools, setMapSchools]       = useState<SchoolSummary[]>([]);
   // If SSR gave us data, don't show skeleton on first paint
   const [loading, setLoading]             = useState(initialSchools.length === 0);
+  const [fetchError, setFetchError]       = useState(false);
   // Never show map to bots — they can't execute JS and the payload is wasted bytes
   const [showMap, setShowMap]             = useState(false);
   const [mobileView, setMobileView]       = useState<"list" | "map">("list");
@@ -297,19 +298,32 @@ export function SchoolsClient({
   // Once the visitor changes anything, the server-rendered list is no longer the right one
   const hasFetched = useRef(false);
 
+  // Only the newest request may update the list: a slow earlier response must not
+  // overwrite a newer one (or blank the list) when it finally arrives.
+  const requestSeq = useRef(0);
   const fetchSchools = useCallback(async () => {
     hasFetched.current = true;
+    const seq = ++requestSeq.current;
     setLoading(true);
+    setFetchError(false);
     try {
       const res  = await fetch(`/api/v1/schools?${buildQuery(filters, effectiveSort, cityDbName, { page: String(page), limit: String(PAGE_SIZE) }, home)}`);
-      const json = await res.json();
-      if (json.success) {
+      const json = res.ok ? await res.json() : null;
+      if (seq !== requestSeq.current) return;
+      if (json?.success) {
         setSchools(json.data);
         setTotalCount(json.pagination.total);
         setTotalPages(Math.max(1, json.pagination.pages));
+      } else {
+        // A failed load is not "no schools": say so and offer a retry
+        setFetchError(true);
       }
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+    } catch (e) {
+      console.error(e);
+      if (seq === requestSeq.current) setFetchError(true);
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
+    }
   }, [filters, effectiveSort, cityDbName, page, home]);
 
   // Only re-fetch when filters actually change — the first paint is already the server's list
@@ -551,9 +565,11 @@ export function SchoolsClient({
                 {/* Explore header */}
                 <div id="results-top" className="explore-header" style={{ scrollMarginTop: 72 }}>
                   <div>
-                    <h2>{exploreH2}</h2>
-                    <p>
+                    {/* The hero already names the page; this heading is for screen readers only */}
+                    <h2 className="sr-only">{exploreH2}</h2>
+                    <p className="results-count" aria-live="polite">
                       {loading ? "Finding schools for you…"
+                        : fetchError ? "Schools couldn't be loaded"
                         : totalCount === 0 ? "No schools match — try adjusting your filters"
                         : totalPages > 1
                           ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${(page - 1) * PAGE_SIZE + schools.length} of ${formatCount(totalCount)} schools`
@@ -589,6 +605,19 @@ export function SchoolsClient({
                   <div className="school-grid">
                     {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
                   </div>
+                ) : fetchError ? (
+                  <div role="alert" style={{
+                    background: "var(--beige-200)", border: "1px solid var(--beige-500)",
+                    borderRadius: "var(--radius)", padding: "40px 24px", textAlign: "center",
+                  }}>
+                    <p style={{ fontWeight: 700, color: "var(--dark)", marginBottom: 6, fontSize: 16 }}>
+                      We couldn&apos;t load schools just now
+                    </p>
+                    <p style={{ color: "var(--muted)", fontSize: 13, marginBottom: 16 }}>
+                      This is a problem on our side, not your filters. Please try again.
+                    </p>
+                    <button className="btn-primary" onClick={() => fetchSchools()}>Try again</button>
+                  </div>
                 ) : schools.length === 0 ? (
                   <div style={{
                     background: "var(--beige-200)", border: "1px solid var(--beige-500)",
@@ -603,6 +632,11 @@ export function SchoolsClient({
                         ? `We couldn't find "${filters.query}" with your current filters. Try a nearby area, or browse all schools.`
                         : "Try removing a filter or broadening your search — we're adding schools every week."}
                     </p>
+                    {activeFilterCount() > 0 && (
+                      <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => resetFilters()}>
+                        Clear all filters
+                      </button>
+                    )}
                     {softMatches.length > 0 && (
                       <div style={{ textAlign: "left", marginTop: 20 }}>
                         <p style={{ fontSize: 13, fontWeight: 700, color: "var(--dark)", marginBottom: 12 }}>
@@ -624,7 +658,7 @@ export function SchoolsClient({
                   </div>
                 )}
 
-                {!loading && schools.length > 0 && (
+                {!loading && !fetchError && schools.length > 0 && (
                   <Pagination page={page} totalPages={totalPages} onPageChange={goToPage} />
                 )}
               </div>

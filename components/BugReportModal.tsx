@@ -28,6 +28,7 @@ export function BugReportModal() {
   const [email, setEmail]             = useState("");
   const [submitting, setSubmitting]   = useState(false);
   const [submitted, setSubmitted]     = useState(false);
+  const [sendError, setSendError]     = useState("");
 
   const handleTypeChange = (t: BugType) => {
     setBugType(t);
@@ -36,24 +37,29 @@ export function BugReportModal() {
 
   const reset = () => {
     setBugType(""); setContext(""); setDescription("");
-    setWantContact(null); setEmail(""); setSubmitted(false);
+    setWantContact(null); setEmail(""); setSubmitted(false); setSendError("");
   };
 
   const handleSubmit = async () => {
     if (!description.trim()) return;
     setSubmitting(true);
     try {
-      await fetch("/api/v1/bug-report", {
+      setSendError("");
+      const res = await fetch("/api/v1/bug-report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bugType, context, description, wantContact, email }),
       });
+      if (!res.ok) {
+        setSendError(res.status === 429
+          ? "Too many reports from this connection. Please wait a few minutes."
+          : "We couldn't send your report. Please try again.");
+        return;
+      }
       setSubmitted(true);
       setTimeout(() => { setOpen(false); reset(); }, 2500);
     } catch {
-      // fail silently — still mark submitted
-      setSubmitted(true);
-      setTimeout(() => { setOpen(false); reset(); }, 2500);
+      setSendError("We couldn't send your report. Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -67,10 +73,8 @@ export function BugReportModal() {
         title="Report an issue or wrong data"
         aria-label="Report an issue or wrong data"
         className="report-fab"
-        onMouseEnter={e => (e.currentTarget.style.background = "var(--brown-dark)")}
-        onMouseLeave={e => (e.currentTarget.style.background = "var(--dark)")}
       >
-        <AlertTriangle size={16} color="white" />
+        <AlertTriangle size={15} aria-hidden="true" />
         <span className="report-fab-label">Report an issue</span>
       </button>
 
@@ -248,6 +252,7 @@ export function BugReportModal() {
               )}
 
               {/* Actions */}
+              {sendError && <p role="alert" style={{ fontSize: 12, color: "#b91c1c", marginBottom: 8 }}>{sendError}</p>}
               <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", paddingTop: 4 }}>
                 <button
                   onClick={() => { setOpen(false); reset(); }}

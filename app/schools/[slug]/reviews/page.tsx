@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ReviewsClient } from "@/components/reviews/ReviewsClient";
-import { createClient } from "@/lib/supabase/server";
+import { loadCatalog } from "@/lib/schools/catalog";
 import { SITE_URL } from "@/lib/site";
 
+// From the cached catalogue (listed schools only). A database outage throws (error page)
+// instead of answering "not found" for a school that exists.
 async function getSchool(slug: string) {
-  const supabase = await createClient();
-  const { data } = await supabase.from("schools").select("*").eq("slug", slug).single();
-  return data && (data as any).is_listed !== false ? (data as { name: string; area: string | null; city: string }) : null;
+  const catalog = await loadCatalog();
+  return catalog.find((s) => s.slug === slug) ?? null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

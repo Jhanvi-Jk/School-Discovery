@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isRateLimited, TOO_MANY } from "@/lib/rateLimit";
 import { escapeHtml, notifyAdmin } from "@/lib/notify";
 
 const schema = z.object({
@@ -12,6 +13,7 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (isRateLimited(req, "contact")) return NextResponse.json(TOO_MANY, { status: 429 });
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ success: false, error: "Please fill in your name, a valid email and a message." }, { status: 400 });

@@ -47,6 +47,18 @@ const nextConfig: NextConfig = {
   // while a fresh render runs in the background.
   async headers() {
     return [
+      // Security headers on every response. Clickjacking: no other site may frame these pages.
+      // Location is only ever asked for by this site ("Distance from home").
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)" },
+        ],
+      },
       // School profiles — data can change (admissions, fees). 5-min fresh, 1-hr stale.
       {
         source: "/schools/:slug",

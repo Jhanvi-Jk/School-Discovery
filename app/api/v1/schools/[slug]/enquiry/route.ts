@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { z } from "zod";
+import { isRateLimited, TOO_MANY } from "@/lib/rateLimit";
 import { escapeHtml, notifyAdmin } from "@/lib/notify";
 
 const enquirySchema = z.object({
-  name: z.string().min(2),
-  email: z.string().email(),
-  phone: z.string().optional(),
-  grade: z.string().optional(),
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(200),
+  phone: z.string().trim().max(30).optional(),
+  grade: z.string().trim().max(40).optional(),
   message: z.string().max(2000).optional(),
   kind: z.enum(["admission", "campus_visit"]).default("admission"),
   // ISO date the family would like to visit (campus_visit only)
@@ -19,6 +20,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  if (isRateLimited(request, "enquiry")) return NextResponse.json(TOO_MANY, { status: 429 });
   const supabase = await createClient();
   const { slug } = await params;
 

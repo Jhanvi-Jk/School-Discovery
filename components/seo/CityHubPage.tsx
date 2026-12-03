@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { jsonLd } from "@/lib/jsonLd";
 import { ChevronRight } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -75,7 +76,7 @@ export async function CityHubPage({ city }: { city: CityConfig }) {
     },
   ].filter(Boolean) as { q: string; a: string }[];
 
-  const jsonLd = [
+  const ldBlocks = [
     {
       "@context": "https://schema.org", "@type": "ItemList",
       name: `Featured schools in ${city.label}`, numberOfItems: top.length,
@@ -97,7 +98,7 @@ export async function CityHubPage({ city }: { city: CityConfig }) {
 
   return (
     <>
-      {jsonLd.map((j, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(j) }} />)}
+      {ldBlocks.map((j, i) => <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(j) }} />)}
       <Header />
       <main style={{ background: "var(--beige-100)", minHeight: "100vh", paddingBottom: 64 }}>
         <div style={{ background: "linear-gradient(135deg, #2C1810 0%, #5C3820 100%)", color: "#fff", padding: "48px 16px" }}>
