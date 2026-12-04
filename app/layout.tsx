@@ -9,8 +9,6 @@ import { SITE_URL } from "@/lib/site";
 
 const inter = Inter({ subsets: ["latin"] });
 
-const appUrl = SITE_URL;
-
 export async function generateMetadata(): Promise<Metadata> {
   const stats = await getSiteStats();
   const scope = stats.total > 0
@@ -18,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
     : "schools across India";
 
   return {
-    metadataBase: new URL(appUrl),
+    metadataBase: new URL(SITE_URL),
     title: {
       default: "SchoolFind360 — Discover & Compare Schools Across India",
       template: "%s | SchoolFind360",
@@ -57,18 +55,18 @@ const siteSchema = [
     "@context": "https://schema.org",
     "@type": "Organization",
     name: "SchoolFind360",
-    url: appUrl,
-    logo: `${appUrl}/favicon.svg`,
+    url: SITE_URL,
+    logo: `${SITE_URL}/favicon.svg`,
   },
   {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "SchoolFind360",
-    url: appUrl,
+    url: SITE_URL,
     inLanguage: "en-IN",
     potentialAction: {
       "@type": "SearchAction",
-      target: { "@type": "EntryPoint", urlTemplate: `${appUrl}/schools?q={search_term_string}` },
+      target: { "@type": "EntryPoint", urlTemplate: `${SITE_URL}/schools?q={search_term_string}` },
       "query-input": "required name=search_term_string",
     },
   },

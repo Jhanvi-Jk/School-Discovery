@@ -11,7 +11,7 @@ School discovery and comparison platform for Bengaluru parents.
 | Database | Supabase (PostgreSQL + Auth + Storage) |
 | Hosting | Vercel |
 | State | Zustand (filters + compare) |
-| Data Fetching | TanStack React Query |
+| Data Fetching | Server components + Supabase |
 | Forms | React Hook Form + Zod |
 
 ## Getting Started

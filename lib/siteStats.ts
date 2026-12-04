@@ -1,10 +1,11 @@
 import { unstable_cache } from "next/cache";
-import { loadCatalog } from "@/lib/schools/catalog";
+import { createPublicClient } from "@/lib/supabase/public";
+import { fetchAllRows } from "@/lib/supabase/fetchAll";
+import { isListedSchool } from "@/lib/schools/catalog";
 import { CITIES, MIN_SCHOOLS_FOR_LIVE_CITY, type CityConfig } from "@/lib/cities";
 
-// The single source of truth for "how many schools do we have". The meta descriptions,
-// city cards, hub pages and hero copy all call this, so the numbers can't disagree.
-// Counts come from schools_with_details, which already excludes unlisted entries.
+// Headline numbers (meta description, footer, about) must match the catalogue.
+// Counting two narrow columns does that; loading every related table does not.
 
 export interface CityStat extends CityConfig {
   count: number;
@@ -24,23 +25,52 @@ const EMPTY: SiteStats = {
   liveCities: [],
 };
 
-async function loadSiteStats(): Promise<SiteStats> {
-  // Counted from the same catalogue the listings render, so a headline number always
-  // equals the number of cards a visitor can actually page through.
-  const catalog = await loadCatalog();
+type SchoolRow = {
+  id: string;
+  city: string | null;
+  is_listed: boolean | null;
+  verification_status: string | null;
+};
+
+/** City counts for schools that are in the public view and pass isListedSchool. */
+export function tallyCityCounts(listedIds: { id: string }[], schools: SchoolRow[]): Map<string, number> {
+  const byId = new Map(schools.map((s) => [s.id, s]));
+  const counts = new Map<string, number>();
+  for (const row of listedIds) {
+    const s = byId.get(row.id);
+    if (!isListedSchool(s) || !s.city) continue;
+    const key = s.city.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function statsFromCounts(counts: Map<string, number>): SiteStats {
   const cities: CityStat[] = CITIES.map((c) => {
-    const count = catalog.filter((s) => s.city.toLowerCase() === c.dbName.toLowerCase()).length;
+    const count = counts.get(c.dbName.toLowerCase()) ?? 0;
     return { ...c, count, live: count >= MIN_SCHOOLS_FOR_LIVE_CITY };
   });
   return {
-    // Only cities we present as live count towards the headline number
     total: cities.filter((c) => c.live).reduce((sum, c) => sum + c.count, 0),
     cities,
     liveCities: cities.filter((c) => c.live),
   };
 }
 
-const cachedSiteStats = unstable_cache(loadSiteStats, ["site-stats"], { revalidate: 3600, tags: ["site-stats"] });
+async function loadSiteStats(): Promise<SiteStats> {
+  const sb = createPublicClient();
+  const [listed, schools] = await Promise.all([
+    fetchAllRows<{ id: string }>((from, to) =>
+      sb.from("schools_with_details").select("id").order("id").range(from, to)
+    ),
+    fetchAllRows<SchoolRow>((from, to) =>
+      sb.from("schools").select("id, city, is_listed, verification_status").order("id").range(from, to)
+    ),
+  ]);
+  return statsFromCounts(tallyCityCounts(listed, schools));
+}
+
+const cachedSiteStats = unstable_cache(loadSiteStats, ["site-stats-v2"], { revalidate: 3600, tags: ["site-stats"] });
 
 export async function getSiteStats(): Promise<SiteStats> {
   try {

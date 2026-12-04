@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, MapPin, IndianRupee, Star } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { formatFeesRange, formatRating } from "@/lib/utils";
@@ -21,15 +21,6 @@ const boardHref = (citySlug: string, board: string) => boardPageHref(cityFromSlu
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://www.schoolfind360.com";
 const YEAR = new Date().getFullYear();
-
-// Map URL city slug → DB city name
-const CITY_MAP: Record<string, string> = {
-  bengaluru: "Bengaluru",
-  bangalore: "Bengaluru",
-  delhi:     "Delhi",
-  chennai:   "Chennai",
-  mumbai:    "Mumbai",
-};
 
 // ── Board comparison / cross-over page helpers ────────────────────────────────
 // Detects slugs like "cbse-vs-icse", "ib-vs-cbse", etc.
@@ -98,8 +89,20 @@ function parseCluster(area: string): ClusterParams | null {
   };
 }
 
-function toTitleCase(str: string) {
-  return str.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const LIST_COLS = "id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open, gender";
+
+function listedIn(cityName: string) {
+  return createPublicClient()
+    .from("schools_with_details")
+    .select(LIST_COLS, { count: "exact" })
+    .eq("city", cityName)
+    .not("total_fees_min", "is", null)
+    .order("avg_rating", { ascending: false, nullsFirst: false });
+}
+
+export const revalidate = 600;
+export function generateStaticParams() {
+  return []; // nothing at build time; render on demand, then cache
 }
 
 export async function generateMetadata({
@@ -108,7 +111,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string; area: string }>;
 }): Promise<Metadata> {
   const { slug, area } = await params;
-  const cityName = CITY_MAP[slug.toLowerCase()];
+  const cityName = cityFromSlug(slug)?.dbName;
   if (!cityName) return { robots: { index: false, follow: false } };
 
   const canonicalUrl = `${APP_URL}/schools/${slug.toLowerCase()}/${area.toLowerCase()}`;
@@ -167,7 +170,7 @@ export default async function AreaPage({
   params: Promise<{ slug: string; area: string }>;
 }) {
   const { slug, area } = await params;
-  const cityName = CITY_MAP[slug.toLowerCase()];
+  const cityName = cityFromSlug(slug)?.dbName;
 
   // Only serve area pages for known cities
   if (!cityName) notFound();
@@ -180,15 +183,7 @@ export default async function AreaPage({
   // ── Cluster page — /schools/bengaluru/coed-cbse, /schools/delhi/girls-ib-boarding ──
   const cluster = parseCluster(area.toLowerCase());
   if (cluster) {
-    const supabase = await createClient();
-
-    let query = supabase
-      .from("schools_with_details")
-      .select("id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open, gender", { count: "exact" })
-      .eq("city", cityName)
-      .not("total_fees_min", "is", null)
-      .order("avg_rating", { ascending: false, nullsFirst: false });
-
+    let query = listedIn(cityName);
     if (cluster.gender) query = query.eq("gender", cluster.gender);
     if (cluster.board)  query = query.contains("curricula", [cluster.board]);
 
@@ -350,26 +345,9 @@ export default async function AreaPage({
   const cmp = parseComparison(area.toLowerCase());
   if (cmp) {
     const la = BOARD_LABEL[cmp.boardA], lb = BOARD_LABEL[cmp.boardB];
-    const supabase = await createClient();
-
-    // Fetch schools for each board in this city
     const [resA, resB] = await Promise.all([
-      supabase
-        .from("schools_with_details")
-        .select("id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open")
-        .eq("city", cityName)
-        .contains("curricula", [cmp.boardA])
-        .not("total_fees_min", "is", null)
-        .order("avg_rating", { ascending: false, nullsFirst: false })
-        .limit(6),
-      supabase
-        .from("schools_with_details")
-        .select("id, slug, name, type, area, city, total_fees_min, total_fees_max, avg_rating, review_count, curricula, admissions_open")
-        .eq("city", cityName)
-        .contains("curricula", [cmp.boardB])
-        .not("total_fees_min", "is", null)
-        .order("avg_rating", { ascending: false, nullsFirst: false })
-        .limit(6),
+      listedIn(cityName).contains("curricula", [cmp.boardA]).limit(6),
+      listedIn(cityName).contains("curricula", [cmp.boardB]).limit(6),
     ]);
 
     const schoolsA = resA.data || [];

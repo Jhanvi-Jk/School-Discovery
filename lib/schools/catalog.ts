@@ -4,7 +4,7 @@ import { fetchAllRows } from "@/lib/supabase/fetchAll";
 import { loadAdmissionIndex, admissionLabel } from "@/lib/admissions";
 import { profileCompleteness } from "@/lib/completeness";
 import { cleanDescription, isSeedTemplate } from "@/lib/schoolText";
-import { CITIES, cityFromSlug, type CityConfig } from "@/lib/cities";
+import { cityFromSlug, type CityConfig } from "@/lib/cities";
 import { gradeIndex, slugifyArea, type CatalogSchool, type GeoPrecision } from "@/lib/schools/core";
 
 // Builds the compact catalogue every listing on the site is computed from. It reads the
@@ -13,6 +13,13 @@ import { gradeIndex, slugifyArea, type CatalogSchool, type GeoPrecision } from "
 
 const ABOUT_MAX = 220;
 const num = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** Same rule the catalogue and the headline counts share. null is_listed still counts; rejected does not. */
+export function isListedSchool<T extends { is_listed?: boolean | null; verification_status?: string | null }>(
+  s: T | null | undefined
+): s is T {
+  return !!s && s.is_listed !== false && s.verification_status !== "rejected";
+}
 
 async function loadCatalogUncached(): Promise<CatalogSchool[]> {
   const sb = createPublicClient();
@@ -60,7 +67,7 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
   const out: CatalogSchool[] = [];
   for (const v of listed) {
     const s = schoolById.get(v.id);
-    if (!s || s.is_listed === false || s.verification_status === "rejected") continue;
+    if (!isListedSchool(s)) continue;
     const d = detailById.get(v.id) ?? {};
     const boards = (curByS.get(v.id) ?? []).sort();
     const lat = num(s.latitude), lng = num(s.longitude);
@@ -124,9 +131,4 @@ export async function loadCityCatalog(city: CityConfig | string): Promise<Catalo
   if (!cfg) return [];
   const all = await loadCatalog();
   return all.filter((s) => s.city.toLowerCase() === cfg.dbName.toLowerCase());
-}
-
-/** city slug for a school's DB city name */
-export function citySlugFor(dbCity: string): string | null {
-  return CITIES.find((c) => c.dbName.toLowerCase() === dbCity.toLowerCase())?.slug ?? null;
 }

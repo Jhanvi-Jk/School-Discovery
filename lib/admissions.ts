@@ -1,12 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 import { fetchAllRows } from "@/lib/supabase/fetchAll";
 import { createPublicClient } from "@/lib/supabase/public";
-
-// Loosely typed on purpose: callers pass server or route-handler clients whose
-// generated `Database` types differ slightly, and this file only touches
-// columns present on every variant.
-type AnySupabaseClient = SupabaseClient<any, any, any>;
 
 // Single source of truth for "are admissions open?". The `status` column on
 // admission_windows is hand-entered and goes stale (every seeded window is
@@ -177,7 +171,6 @@ export async function loadAdmissionIndex(): Promise<AdmissionIndex> {
  * database view computes from `status` alone, so every listing agrees with the profile page.
  */
 export async function applyAdmissionState<T extends { id: string }>(
-  _supabase: AnySupabaseClient | null,
   schools: T[]
 ): Promise<(T & { admissions_open?: boolean | null; mid_year_available?: boolean | null; admission_year?: string | null })[]> {
   const index = await loadAdmissionIndex().catch(() => null);

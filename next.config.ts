@@ -1,11 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Canonical URLs never have a trailing slash.
-  // Next.js redirects /schools/ → /schools automatically when this is false (the default),
-  // but stating it explicitly prevents accidental override and keeps intent clear.
-  trailingSlash: false,
-
   typescript: {
     ignoreBuildErrors: true,
   },
@@ -25,8 +20,6 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  serverExternalPackages: [],
-
   // Permanent redirects for protocol / www normalisation.
   // These fire before any page render so there's zero duplicate-content risk.
   async redirects() {

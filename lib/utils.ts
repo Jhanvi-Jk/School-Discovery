@@ -26,15 +26,6 @@ export function formatRating(rating: number | null): string {
   return rating.toFixed(1);
 }
 
-export function getRatingColor(rating: number | null): string {
-  if (!rating) return "text-gray-400";
-  if (rating >= 4.5) return "text-green-600";
-  if (rating >= 4.0) return "text-green-500";
-  if (rating >= 3.5) return "text-yellow-500";
-  if (rating >= 3.0) return "text-orange-500";
-  return "text-red-500";
-}
-
 export function formatSchoolHours(start: string | null, end: string | null): string {
   if (!start || !end) return "Hours N/A";
   const fmt = (t: string) => {
@@ -45,22 +36,4 @@ export function formatSchoolHours(start: string | null, end: string | null): str
     return `${displayHour}:${m} ${ampm}`;
   };
   return `${fmt(start)} – ${fmt(end)}`;
-}
-
-export function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, "")
-    .replace(/[\s_-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-export function getVerificationBadge(verified: boolean | null): {
-  label: string;
-  color: string;
-  verified: boolean;
-} {
-  return verified
-    ? { label: "Verified", color: "bg-green-100 text-green-700", verified: true }
-    : { label: "Unverified", color: "bg-gray-100 text-gray-500", verified: false };
 }

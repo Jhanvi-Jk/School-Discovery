@@ -1,16 +1,21 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { ReviewsClient } from "@/components/reviews/ReviewsClient";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { SITE_URL } from "@/lib/site";
 
-async function getSchool(slug: string) {
-  const supabase = await createClient();
-  const { data } = await supabase.from("schools").select("*").eq("slug", slug).single();
-  return data && (data as any).is_listed !== false ? (data as { name: string; area: string | null; city: string }) : null;
+export const revalidate = 3600;
+export function generateStaticParams() {
+  return []; // nothing at build time; render on demand, then cache
 }
+
+const getSchool = cache(async (slug: string) => {
+  const { data } = await createPublicClient().from("schools").select("*").eq("slug", slug).single();
+  return data && (data as any).is_listed !== false ? (data as { name: string; area: string | null; city: string }) : null;
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
