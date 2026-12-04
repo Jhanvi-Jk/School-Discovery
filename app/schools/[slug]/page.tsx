@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -5,9 +6,8 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import {
   MapPin, Phone, Globe, Mail, CheckCircle2, Star,
-  Users, Bus, Clock, Calendar, IndianRupee, BookOpen,
-  Building2, Trophy, Music, Languages, ChevronRight,
-  ExternalLink, AlertCircle, Navigation, Sparkles
+  Users, Bus, Clock, Calendar, IndianRupee, Trophy, Music, Languages, ChevronRight,
+  ExternalLink, Navigation, Sparkles
 } from "lucide-react";
 import { createPublicClient } from "@/lib/supabase/public";
 import { Header } from "@/components/layout/Header";
@@ -25,21 +25,43 @@ import { getSiteStats, formatCount } from "@/lib/siteStats";
 import { profileCompleteness } from "@/lib/completeness";
 import { buildFactualSummary, buildHighlights, cleanDescription, joinWithAnd, unconfirmedLabels } from "@/lib/schoolText";
 import {
-  formatFeesRange, formatRating, formatSchoolHours,
-  cn, formatFees
+  formatFeesRange, formatRating, formatSchoolHours, formatFees
 } from "@/lib/utils";
 import { CURRICULUM_LABELS, SCHOOL_TYPE_LABELS, GENDER_LABELS } from "@/lib/types";
 
-// Incremental static regeneration: each profile is rendered on first request and then
-// served from cache for 5 minutes (matching the Cache-Control header in next.config).
-// It used to be force-dynamic with a cookie-bound client, so every one of the ~24
-// "View school" links prefetched by a listing page triggered a full uncached render with
-// several database queries — the burst behind the intermittent 503s. Everything on this
-// page is public data (reviews are filtered to approved ones), so no cookies are needed.
-export const revalidate = 300;
+// Public data only, so the page is cached for an hour after the first request
+// (matching the Cache-Control header in next.config). generateMetadata and the page
+// share one school query via loadSchool.
+export const revalidate = 3600;
 export async function generateStaticParams() {
   return []; // nothing at build time; render on demand, then cache
 }
+
+const SCHOOL_SELECT = `
+  *,
+  school_details(*),
+  school_curricula(curriculum),
+  school_grades(grade_from, grade_to),
+  school_languages(language, type),
+  school_sports(sports(id, name)),
+  school_extracurriculars(extracurriculars(id, name, category)),
+  admission_windows(*),
+  reviews(*)
+`;
+
+const loadSchool = cache(async (slug: string) => {
+  try {
+    const { data, error } = await createPublicClient()
+      .from("schools")
+      .select(SCHOOL_SELECT)
+      .eq("slug", slug)
+      .single();
+    if (error || !data || (data as { is_listed?: boolean }).is_listed === false) return null;
+    return data;
+  } catch {
+    return null;
+  }
+});
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://www.schoolfind360.com";
 const YEAR = new Date().getFullYear();
@@ -77,16 +99,8 @@ export async function generateMetadata({
     };
   }
 
-  const supabase = createPublicClient();
-  // Query the schools table directly (select * so a missing is_listed column can't break the lookup)
-  const { data } = await supabase
-    .from("schools")
-    .select("*, admission_windows(status, opens_at, closes_at, academic_year, is_mid_year)")
-    .eq("slug", slug)
-    .single();
-
-  // Unlisted (hidden) schools are treated exactly like a missing page
-  if (!data || (data as any).is_listed === false) return {
+  const data = await loadSchool(slug);
+  if (!data) return {
     title: { absolute: "School not found | SchoolFind360" },
     robots: { index: false, follow: false },
   };
@@ -139,44 +153,6 @@ export async function generateMetadata({
   };
 }
 
-// ── Stat box ─────────────────────────────────────────────────────────────────
-function StatBox({ icon: Icon, label, value, sub, color = "text-gray-700" }: {
-  icon: React.ElementType;
-  label: string;
-  value: string;
-  sub?: string;
-  color?: string;
-}) {
-  return (
-    <div className="bg-gray-50 rounded-xl p-4 flex items-center gap-3">
-      <div className="p-2 bg-white rounded-lg shadow-sm">
-        <Icon className="w-5 h-5 text-blue-600" />
-      </div>
-      <div>
-        <p className="text-xs text-gray-500">{label}</p>
-        <p className={cn("font-bold text-sm", color)}>{value}</p>
-        {sub && <p className="text-xs text-gray-400">{sub}</p>}
-      </div>
-    </div>
-  );
-}
-
-// ── Rating bar ───────────────────────────────────────────────────────────────
-function RatingBar({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="text-sm text-gray-600 w-24 flex-shrink-0">{label}</span>
-      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-        <div
-          className="h-full bg-amber-400 rounded-full"
-          style={{ width: `${(value / 5) * 100}%` }}
-        />
-      </div>
-      <span className="text-sm font-semibold text-gray-700 w-6">{value}</span>
-    </div>
-  );
-}
-
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default async function SchoolProfilePage({
   params,
@@ -191,36 +167,10 @@ export default async function SchoolProfilePage({
     return <CityHubPage city={hubCity} />;
   }
 
+  const school = await loadSchool(slug);
+  if (!school) notFound();
+
   const supabase = createPublicClient();
-
-  // Fetch school — never call notFound() inside try, it throws and gets swallowed
-  let school: any = null;
-  let fetchFailed = false;
-  try {
-    const { data, error } = await supabase
-      .from("schools")
-      .select(`
-        *,
-        school_details(*),
-        school_curricula(curriculum),
-        school_grades(grade_from, grade_to),
-        school_languages(language, type),
-        school_sports(sports(id, name)),
-        school_extracurriculars(extracurriculars(id, name, category)),
-        admission_windows(*),
-        reviews(*)
-      `)
-      .eq("slug", slug)
-      .single();
-
-    if (error || !data) fetchFailed = true;
-    else school = data;
-  } catch {
-    fetchFailed = true;
-  }
-
-  // Hidden (unlisted) schools 404, same as a school that doesn't exist
-  if (fetchFailed || !school || school.is_listed === false) notFound();
 
   // A missing/erroring photos table just yields no rows — the gallery section is then omitted.
   const { data: photosData } = await supabase
@@ -655,7 +605,7 @@ export default async function SchoolProfilePage({
             <Image
               src={school.cover_image_url}
               alt={`${school.name} campus in ${school.area || school.city} — ${curricula.map((c: string) => CURRICULUM_LABELS[c as keyof typeof CURRICULUM_LABELS] || c).join(", ") || "private"} school`}
-              fill className="object-cover" priority style={{ opacity: 0.45 }}
+              fill sizes="100vw" className="object-cover" priority style={{ opacity: 0.45 }}
             />
           ) : (
             <div style={{ position: "absolute", inset: 0,
@@ -763,7 +713,7 @@ export default async function SchoolProfilePage({
                         gridRow: photos.length >= 3 && i === 0 ? "1 / 3" : undefined,
                         overflow: "hidden",
                       }}>
-                        <Image src={p.url} alt={p.alt} fill className="object-cover" unoptimized
+                        <Image src={p.url} alt={p.alt} fill sizes="(max-width: 768px) 100vw, 640px" className="object-cover"
                           style={{ transition: "transform 0.3s" }} priority={i === 0} />
                       </div>
                     ))}
@@ -1506,7 +1456,7 @@ export default async function SchoolProfilePage({
                     transition: "box-shadow 0.2s, border-color 0.2s" }}>
                   <div style={{ height: 90, background: "var(--beige-300)", position: "relative" }}>
                     {s.cover_image_url && (
-                      <Image src={s.cover_image_url} alt={`${s.name} campus in ${s.area || s.city}`} fill className="object-cover" />
+                      <Image src={s.cover_image_url} alt={`${s.name} campus in ${s.area || s.city}`} fill sizes="240px" className="object-cover" />
                     )}
                   </div>
                   <div style={{ padding: "10px 12px" }}>

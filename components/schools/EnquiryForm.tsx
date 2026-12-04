@@ -4,8 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { X, Send, CheckCircle2 } from "lucide-react";
 import { useFormSubmit } from "@/components/forms/useFormSubmit";
-
-const GRADE_OPTIONS = ["Nursery", "LKG", "UKG", ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)];
+import { GRADE_OPTIONS } from "@/lib/types";
 
 interface Props {
   schoolSlug: string;

@@ -1,10 +1,3 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-
 export function formatFees(amount: number | null): string {
   if (!amount) return "N/A";
   if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`;

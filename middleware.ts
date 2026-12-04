@@ -34,8 +34,11 @@ export async function middleware(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isProtected = PROTECTED_ROUTES.some((r) => path === r || path.startsWith(`${r}/`));
+  // Listing redirects don't read the session. Only pages that call getUser() need a refresh,
+  // and anonymous requests skip the Supabase client entirely.
+  const readsSession = isProtected || path === "/manage" || path.startsWith("/manage/") || path === "/schools/claim";
+  if (!readsSession) return NextResponse.next();
   const hasSession = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
-  // Anonymous requests never read the session. Skip the Supabase client entirely.
   if (!isProtected && !hasSession) return NextResponse.next();
 
   let response = NextResponse.next({ request });

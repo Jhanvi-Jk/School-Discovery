@@ -1,6 +1,5 @@
 // Catalogue types plus the helpers listing pages share (area slugs, grade badges, board names).
 
-export type GeoPrecision = "rooftop" | "street" | "locality";
 export type AdmissionBadge = "open" | "upcoming" | "waitlist" | "closed" | "unknown";
 
 export interface CatalogSchool {
@@ -12,8 +11,6 @@ export interface CatalogSchool {
   areaSlug: string | null;
   lat: number | null;
   lng: number | null;
-  geoPrecision: GeoPrecision | null;
-  address: string | null;
   type: string;
   gender: string;
   curricula: string[];
@@ -22,19 +19,11 @@ export interface CatalogSchool {
   rating: number | null;
   reviewCount: number;
   admission: { state: AdmissionBadge; label: string | null };
-  midYearOpen: boolean;
   /** Inclusive grade index ranges, see gradeIndex() */
   grades: [number, number][];
-  hasTransport: boolean | null;
-  str: number | null;
-  sports: string[];
-  extracurriculars: string[];
-  languages: string[];
   /** Usable description only (never filler / internal notes), trimmed for listings */
   about: string | null;
-  coverImage: string | null;
   completeness: { score: number; missing: string[]; showVerified: boolean };
-  createdAt: string | null;
 }
 
 // ── Slugs ────────────────────────────────────────────────────────────────────

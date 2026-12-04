@@ -40,27 +40,27 @@ const nextConfig: NextConfig = {
   // while a fresh render runs in the background.
   async headers() {
     return [
-      // School profiles — data can change (admissions, fees). 5-min fresh, 1-hr stale.
+      // School profiles and city hubs. Fees and admissions change slowly; match the 1-hour ISR.
       {
         source: "/schools/:slug",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=300, stale-while-revalidate=3600" },
+          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
           { key: "Vary",          value: "Accept-Encoding" },
         ],
       },
-      // City hub + area pages — changes less often. 30-min fresh, 24-hr stale.
+      // Area and board pages. Match the 1-hour ISR.
       {
         source: "/schools/:slug/:area",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=1800, stale-while-revalidate=86400" },
+          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
           { key: "Vary",          value: "Accept-Encoding" },
         ],
       },
-      // Sitemaps — fresh for 1 hr, stale for 24 hrs
+      // Sitemaps — rebuilt daily
       {
         source: "/:sitemap(sitemap.*\\.xml|sitemap)",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
         ],
       },
     ];

@@ -9,7 +9,7 @@ import { BOARD_SLUGS, boardSlugFromDb } from "@/lib/cities";
 import { POSTS } from "@/lib/blog/posts";
 import { SITE_URL } from "@/lib/site";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 const STATIC_PAGES: [string, number][] = [
   ["/schools", 1.0], ["/quiz", 0.7], ["/blog", 0.8], ["/admission-calendar", 0.7],
