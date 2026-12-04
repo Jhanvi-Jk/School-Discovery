@@ -10,19 +10,22 @@ export const escapeHtml = (s: unknown) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+async function postResend(to: string[], subject: string, html: string): Promise<Response> {
+  return fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: "SchoolFind360 <noreply@schoolfind360.com>", to, subject, html }),
+  });
+}
+
 /** Best-effort e-mail to the team via Resend. Never throws: the DB row is the source of truth. */
 export async function notifyAdmin(subject: string, html: string): Promise<void> {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) {
+  if (!process.env.RESEND_API_KEY) {
     console.warn("[notify] RESEND_API_KEY not set — skipping e-mail:", subject);
     return;
   }
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "SchoolFind360 <noreply@schoolfind360.com>", to: [ADMIN_EMAIL], subject, html }),
-    });
+    const res = await postResend([ADMIN_EMAIL], subject, html);
     if (!res.ok) console.error("[notify] Resend error:", res.status, await res.text());
   } catch (e) {
     console.error("[notify] Resend request failed:", e);
@@ -42,11 +45,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
   const key = process.env.RESEND_API_KEY;
   if (!key) return false;
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "SchoolFind360 <noreply@schoolfind360.com>", to: [to], subject, html }),
-    });
+    const res = await postResend([to], subject, html);
     if (!res.ok) console.error("[email] Resend error:", res.status, await res.text());
     return res.ok;
   } catch (e) {

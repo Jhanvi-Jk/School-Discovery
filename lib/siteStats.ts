@@ -70,7 +70,7 @@ async function loadSiteStats(): Promise<SiteStats> {
   return statsFromCounts(tallyCityCounts(listed, schools));
 }
 
-const cachedSiteStats = unstable_cache(loadSiteStats, ["site-stats-v2"], { revalidate: 3600, tags: ["site-stats"] });
+const cachedSiteStats = unstable_cache(loadSiteStats, ["site-stats-v2"], { revalidate: 21600, tags: ["site-stats"] });
 
 export async function getSiteStats(): Promise<SiteStats> {
   try {

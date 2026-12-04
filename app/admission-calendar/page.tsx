@@ -9,7 +9,7 @@ import { formatAcademicYear, formatAdmissionDate, resolveAdmissionState, todayIS
 import { CITIES } from "@/lib/cities";
 import { SITE_URL } from "@/lib/site";
 
-export const revalidate = 1800;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: "School Admission Calendar — Open & Upcoming Admission Dates",
@@ -53,7 +53,7 @@ async function loadEntries(): Promise<Entry[]> {
   });
 }
 
-const getEntries = unstable_cache(loadEntries, ["admission-calendar"], { revalidate: 1800 });
+const getEntries = unstable_cache(loadEntries, ["admission-calendar"], { revalidate: 21600 });
 
 function Row({ e }: { e: Entry }) {
   return (

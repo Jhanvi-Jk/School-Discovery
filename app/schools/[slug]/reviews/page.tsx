@@ -7,13 +7,13 @@ import { ReviewsClient } from "@/components/reviews/ReviewsClient";
 import { createPublicClient } from "@/lib/supabase/public";
 import { SITE_URL } from "@/lib/site";
 
-export const revalidate = 3600;
+export const revalidate = 86400;
 export function generateStaticParams() {
   return []; // nothing at build time; render on demand, then cache
 }
 
 const getSchool = cache(async (slug: string) => {
-  const { data } = await createPublicClient().from("schools").select("*").eq("slug", slug).single();
+  const { data } = await createPublicClient().from("schools").select("name, area, city, is_listed").eq("slug", slug).single();
   return data && (data as any).is_listed !== false ? (data as { name: string; area: string | null; city: string }) : null;
 });
 

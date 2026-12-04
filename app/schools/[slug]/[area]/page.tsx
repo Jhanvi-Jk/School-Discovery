@@ -100,7 +100,7 @@ function listedIn(cityName: string) {
     .order("avg_rating", { ascending: false, nullsFirst: false });
 }
 
-export const revalidate = 600;
+export const revalidate = 3600;
 export function generateStaticParams() {
   return []; // nothing at build time; render on demand, then cache
 }

@@ -5,11 +5,12 @@ import { loadAdmissionIndex, admissionLabel } from "@/lib/admissions";
 import { profileCompleteness } from "@/lib/completeness";
 import { cleanDescription, isSeedTemplate } from "@/lib/schoolText";
 import { cityFromSlug, type CityConfig } from "@/lib/cities";
-import { gradeIndex, slugifyArea, type CatalogSchool, type GeoPrecision } from "@/lib/schools/core";
+import { gradeIndex, slugifyArea, type CatalogSchool } from "@/lib/schools/core";
 
-// Builds the compact catalogue every listing on the site is computed from. It reads the
-// base tables with `select *` (plus the public view only to decide which schools are listed
-// and their approved-review ratings), so it works on every schema version in production.
+// Compact catalogue for city, area and board pages. The public view is read for id and
+// review stats only. Sports, languages and activities are loaded on the profile, which is
+// the only page that shows them. `select *` on the base tables stays so a column added
+// in one production schema and missing in another can't fail the whole load.
 
 const ABOUT_MAX = 220;
 const num = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -30,15 +31,12 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
       return q.range(from, to);
     });
 
-  const [listed, schools, details, curricula, grades, sports, extras, languages, admissions] = await Promise.all([
-    all<any>("schools_with_details", "*", ["id"]),
+  const [listed, schools, details, curricula, grades, admissions] = await Promise.all([
+    all<{ id: string; avg_rating: number | null; review_count: number | null }>("schools_with_details", "id, avg_rating, review_count", ["id"]),
     all<any>("schools", "*", ["id"]),
     all<any>("school_details", "*", ["school_id"]),
     all<{ school_id: string; curriculum: string }>("school_curricula", "school_id, curriculum", ["school_id", "curriculum"]),
     all<{ school_id: string; grade_from: string; grade_to: string }>("school_grades", "school_id, grade_from, grade_to", ["school_id", "grade_from", "grade_to"]),
-    all<{ school_id: string; sports: { name: string } | null }>("school_sports", "school_id, sports(name)", ["school_id", "sport_id"]),
-    all<{ school_id: string; extracurriculars: { name: string } | null }>("school_extracurriculars", "school_id, extracurriculars(name)", ["school_id", "extracurricular_id"]),
-    all<{ school_id: string; language: string; type: string }>("school_languages", "school_id, language, type", ["school_id", "language"]),
     loadAdmissionIndex(),
   ]);
 
@@ -58,9 +56,6 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
     const lo = gradeIndex(r.grade_from), hi = gradeIndex(r.grade_to);
     return lo != null && hi != null ? `${Math.min(lo, hi)}:${Math.max(lo, hi)}` : null;
   });
-  const sportByS = group(sports, (r) => r.sports?.name ?? null);
-  const extraByS = group(extras, (r) => r.extracurriculars?.name ?? null);
-  const langByS = group(languages, (r) => (r.type === "medium_of_instruction" ? r.language : null));
   const schoolById = new Map(schools.map((s) => [s.id, s]));
   const detailById = new Map(details.map((d) => [d.school_id, d]));
 
@@ -89,8 +84,6 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
       areaSlug: s.area_slug ?? slugifyArea(s.area),
       lat: hasGeo ? lat : null,
       lng: hasGeo ? lng : null,
-      geoPrecision: hasGeo ? ((s.geo_precision as GeoPrecision) ?? null) : null,
-      address: [s.address_line1, s.address_line2, s.area, s.city, s.pincode].filter(Boolean).join(", ") || null,
       type: s.type,
       gender: s.gender,
       curricula: boards,
@@ -99,28 +92,20 @@ async function loadCatalogUncached(): Promise<CatalogSchool[]> {
       rating: reviewCount > 0 ? num(v.avg_rating) : null,
       reviewCount,
       admission: { state, label: state === "unknown" ? null : admissionLabel(summary!) },
-      midYearOpen: admissions.midYearOpenIds.has(v.id),
       grades: (gradeByS.get(v.id) ?? []).map((g) => g.split(":").map(Number) as [number, number]),
-      hasTransport: d.has_transport ?? null,
-      str: num(d.student_teacher_ratio),
-      sports: (sportByS.get(v.id) ?? []).sort(),
-      extracurriculars: (extraByS.get(v.id) ?? []).sort(),
-      languages: (langByS.get(v.id) ?? []).sort(),
       about: blurb ? (blurb.length > ABOUT_MAX ? blurb.slice(0, ABOUT_MAX).replace(/\s+\S*$/, "") + "…" : blurb) : null,
-      coverImage: s.cover_image_url ?? null,
       completeness: profileCompleteness(
         { ...s, ...d, description, curricula: boards, review_count: reviewCount },
         s.verification_status ? s.verification_status === "verified" : s.verified,
       ),
-      createdAt: s.created_at ?? null,
     });
   }
   return out;
 }
 
-const cachedCatalog = unstable_cache(loadCatalogUncached, ["school-catalog-v1"], { revalidate: 600, tags: ["schools"] });
+const cachedCatalog = unstable_cache(loadCatalogUncached, ["school-catalog-v2"], { revalidate: 3600, tags: ["schools"] });
 
-/** Every listed school (all cities). Cached for 10 minutes and shared by every page. */
+/** Every listed school (all cities). Cached for an hour and shared by every page. */
 export async function loadCatalog(): Promise<CatalogSchool[]> {
   return cachedCatalog();
 }

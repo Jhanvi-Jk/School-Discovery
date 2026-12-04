@@ -127,8 +127,8 @@ export interface AdmissionIndex {
 
 type WindowRow = AdmissionWindowLike & { school_id: string };
 
-// The whole table is a few hundred rows and changes rarely, so it is fetched once per
-// few minutes and shared by every request instead of being re-read for each listing call.
+// The whole table is a few hundred rows and the dates barely change. "Open today" is
+// computed from these rows on each call, so the cache can be an hour without freezing the date.
 const loadWindowRows = unstable_cache(
   async (): Promise<WindowRow[]> => {
     const supabase = createPublicClient();
@@ -141,7 +141,7 @@ const loadWindowRows = unstable_cache(
     );
   },
   ["admission-window-rows"],
-  { revalidate: 300, tags: ["admission-windows"] }
+  { revalidate: 3600, tags: ["admission-windows"] }
 );
 
 /** Per-school admission summaries built from the (cached) admission_windows rows. */

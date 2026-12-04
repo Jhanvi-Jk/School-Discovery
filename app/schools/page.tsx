@@ -1,6 +1,7 @@
 // Server component — renders the first page of results into the HTML, so crawlers and
 // slow connections get real school cards instead of a "Finding schools…" placeholder.
 import { headers } from "next/headers";
+import { unstable_cache } from "next/cache";
 import { SchoolsClient } from "@/components/schools/SchoolsClient";
 import { Footer } from "@/components/layout/Footer";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -42,6 +43,17 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 
+// First page of a city is the same for every visitor. The page stays dynamic (city comes
+// from the request), but the database work is shared for 10 minutes.
+const loadFirstPage = unstable_cache(
+  async (cityDbName: string) => searchSchools(
+    createPublicClient(),
+    parseSearchParams(new URLSearchParams({ city: cityDbName, page: "1", limit: "24" }))
+  ),
+  ["schools-first-page"],
+  { revalidate: 600 }
+);
+
 // Vercel adds the visitor's city (URL-encoded) to every request
 function detectCity(rawCity: string | null, cities: CityStat[]): CityStat | undefined {
   if (!rawCity) return undefined;
@@ -70,15 +82,12 @@ export default async function SchoolsPage({ searchParams }: { searchParams: Prom
   let initialSchools: SchoolSummary[] = [];
   let initialTotal = 0;
   try {
-    const result = await searchSchools(
-      createPublicClient(),
-      parseSearchParams(new URLSearchParams({ city: initialCity.dbName, page: "1", limit: "24" }))
-    );
+    const result = await loadFirstPage(initialCity.dbName);
     initialSchools = result.schools as SchoolSummary[];
     initialTotal = result.total;
   } catch (e) {
     // The client fetches again on mount, so a failed server render degrades to a skeleton, not an error page
-    console.error("INITIAL_LOAD_FAILED " + String((e as any)?.message) + " " + String((e as any)?.code) + " " + String((e as any)?.stack).slice(0, 500));
+    console.error("schools listing: initial load failed", e);
   }
 
   // JSON-LD ItemList — read from the HTML without executing JS

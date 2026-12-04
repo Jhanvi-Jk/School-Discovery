@@ -1,5 +1,3 @@
-"use client";
-
 import { SchoolCard } from "@/components/schools/SchoolCard";
 import { CompareTray } from "@/components/schools/CompareTray";
 import type { CatalogSchool } from "@/lib/schools/core";
