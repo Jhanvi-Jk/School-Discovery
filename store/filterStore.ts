@@ -5,16 +5,13 @@ import { DEFAULT_FILTERS, SchoolFilters, SortOption } from "@/lib/types";
 interface FilterState {
   filters: SchoolFilters;
   sort: SortOption;
-  viewMode: "grid" | "list";
   setFilter: <K extends keyof SchoolFilters>(key: K, value: SchoolFilters[K]) => void;
   setSort: (sort: SortOption) => void;
-  setViewMode: (mode: "grid" | "list") => void;
   toggleArrayFilter: <K extends keyof SchoolFilters>(
     key: K,
     value: SchoolFilters[K] extends Array<infer T> ? T : never
   ) => void;
   resetFilters: () => void;
-  resetFilter: (key: keyof SchoolFilters) => void;
   activeFilterCount: () => number;
 }
 
@@ -23,7 +20,6 @@ export const useFilterStore = create<FilterState>()(
   (set, get) => ({
   filters: { ...DEFAULT_FILTERS },
   sort: "relevance",
-  viewMode: "grid",
 
   setFilter: (key, value) =>
     set((state) => ({
@@ -31,8 +27,6 @@ export const useFilterStore = create<FilterState>()(
     })),
 
   setSort: (sort) => set({ sort }),
-
-  setViewMode: (mode) => set({ viewMode: mode }),
 
   toggleArrayFilter: (key, value) =>
     set((state) => {
@@ -45,11 +39,6 @@ export const useFilterStore = create<FilterState>()(
 
   resetFilters: () =>
     set({ filters: { ...DEFAULT_FILTERS } }),
-
-  resetFilter: (key) =>
-    set((state) => ({
-      filters: { ...state.filters, [key]: DEFAULT_FILTERS[key] },
-    })),
 
   activeFilterCount: () => {
     const { filters } = get();

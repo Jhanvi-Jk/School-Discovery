@@ -5,12 +5,14 @@ import { SchoolsClient } from "@/components/schools/SchoolsClient";
 import { Footer } from "@/components/layout/Footer";
 import { createPublicClient } from "@/lib/supabase/public";
 import { parseSearchParams, searchSchools } from "@/lib/schools/search";
-import { getSiteStats, liveCityNames } from "@/lib/siteStats";
+import { formatCount, getSiteStats, liveCityNames, type CityStat } from "@/lib/siteStats";
 import { SITE_URL } from "@/lib/site";
 import type { SchoolSummary } from "@/lib/types";
 import type { Metadata } from "next";
-import { formatCount } from "@/lib/siteStats";
-import type { CityStat } from "@/lib/siteStats";
+
+// Crawlers don't execute JS, so the listing skips the map payload for them.
+const BOT_UA =
+  /Googlebot|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou|Exabot|facebot|ia_archiver|msnbot|Applebot|LinkedInBot|Twitterbot|Discordbot|WhatsApp|SemrushBot|AhrefsBot|MJ12bot|DotBot|PetalBot|Bytespider/i;
 
 // Canonical always points to the clean URL — filter state lives in the browser, not the URL,
 // so there are no duplicate-content variants to consolidate.
@@ -57,7 +59,7 @@ function detectCity(rawCity: string | null, cities: CityStat[]): CityStat | unde
 export default async function SchoolsPage({ searchParams }: { searchParams: Promise<{ city?: string }> }) {
   const { city: cityParam } = await searchParams;
   const headersList = await headers();
-  const isBot = headersList.get("x-is-bot") === "1";
+  const isBot = BOT_UA.test(headersList.get("user-agent") || "");
   const stats = await getSiteStats();
 
   // Start in the visitor's own city when we cover it, otherwise the first live city

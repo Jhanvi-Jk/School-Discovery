@@ -35,21 +35,6 @@ export function cityFromSlug(slug: string): CityConfig | undefined {
   return BY_SLUG[slug.toLowerCase()];
 }
 
-export function cityFromDbName(name: string | null | undefined): CityConfig | undefined {
-  if (!name) return undefined;
-  return CITIES.find((c) => c.dbName.toLowerCase() === name.toLowerCase());
-}
-
-/** Cities announced in the picker but not launched: shown disabled with a "Coming soon" tag. */
-export const COMING_SOON_CITIES: { slug: string; label: string }[] = [
-  { slug: "pune", label: "Pune" },
-  { slug: "kolkata", label: "Kolkata" },
-];
-
-export function comingSoonCity(slug: string) {
-  return COMING_SOON_CITIES.find((c) => c.slug === slug.toLowerCase());
-}
-
 /** Query params that filter a listing. On a city hub URL they redirect to a page that honours them. */
 export const LISTING_FILTER_PARAMS = [
   "curriculum", "gender", "type", "area", "grade", "fees_min", "fees_max", "q",

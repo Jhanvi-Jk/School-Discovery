@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   MapPin, BookOpen, Users, Building2, IndianRupee,
   Bus, Trophy, Music, Languages, Calendar,
-  ChevronDown, X, Search, SlidersHorizontal, FlaskConical,
+  ChevronDown, X, Search, FlaskConical,
   ExternalLink, Info, Bookmark, BookmarkCheck,
 } from "lucide-react";
 import { useFilterStore } from "@/store/filterStore";
@@ -707,30 +707,6 @@ export function FilterPanel({ className }: { className?: string }) {
       </div>
       )}
     </div>
-  );
-}
-
-// ── Mobile button / sheet ────────────────────────────────────
-
-export function MobileFilterButton({ onOpen }: { onOpen: () => void }) {
-  const count = useFilterStore((s) => s.activeFilterCount());
-  return (
-    <button onClick={onOpen} style={{
-      display: "flex", alignItems: "center", gap: 8,
-      padding: "10px 16px", borderRadius: 12,
-      background: "var(--beige-200)", border: "1px solid var(--beige-500)",
-      fontSize: 13, fontWeight: 600, color: "var(--dark)"
-    }}>
-      <SlidersHorizontal size={14} />
-      Filters
-      {count > 0 && (
-        <span style={{
-          background: "var(--brown-dark)", color: "white", borderRadius: 99,
-          minWidth: 18, height: 18, fontSize: 10, fontWeight: 700,
-          display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px"
-        }}>{count}</span>
-      )}
-    </button>
   );
 }
 

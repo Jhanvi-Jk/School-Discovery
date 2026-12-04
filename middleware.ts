@@ -6,10 +6,6 @@ import { cityFromSlug, hubRedirectTarget } from "@/lib/cities";
 // (explaining the school portal) instead of bouncing them to the login form.
 const PROTECTED_ROUTES = ["/dashboard", "/admin"];
 
-// Crawlers don't execute JS, so server components skip the map payload for them.
-const BOT_UA_PATTERN =
-  /Googlebot|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou|Exabot|facebot|ia_archiver|msnbot|Applebot|LinkedInBot|Twitterbot|Discordbot|WhatsApp|SemrushBot|AhrefsBot|MJ12bot|DotBot|PetalBot|Bytespider/i;
-
 /** Permanent redirects that depend on query params (next.config redirects can't rewrite them). */
 function legacyRedirect(request: NextRequest): URL | null {
   const { pathname, searchParams } = request.nextUrl;
@@ -36,11 +32,13 @@ export async function middleware(request: NextRequest) {
   const redirectTo = legacyRedirect(request);
   if (redirectTo) return NextResponse.redirect(redirectTo, 301);
 
-  const requestHeaders = new Headers(request.headers);
-  if (BOT_UA_PATTERN.test(request.headers.get("user-agent") || "")) requestHeaders.set("x-is-bot", "1");
-  const next = () => NextResponse.next({ request: { headers: requestHeaders } });
+  const path = request.nextUrl.pathname;
+  const isProtected = PROTECTED_ROUTES.some((r) => path === r || path.startsWith(`${r}/`));
+  const hasSession = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
+  // Anonymous requests never read the session. Skip the Supabase client entirely.
+  if (!isProtected && !hasSession) return NextResponse.next();
 
-  let response = next();
+  let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -51,18 +49,15 @@ export async function middleware(request: NextRequest) {
         },
         setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = next();
+          response = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
         },
       },
     }
   );
 
-  const path = request.nextUrl.pathname;
-  const isProtected = PROTECTED_ROUTES.some((r) => path === r || path.startsWith(`${r}/`));
   if (!isProtected) {
-    // Refresh the session cookie for signed-in visitors without blocking public pages on auth
-    if (request.cookies.getAll().some((c) => c.name.startsWith("sb-"))) await supabase.auth.getUser();
+    await supabase.auth.getUser();
     return response;
   }
 
@@ -77,8 +72,33 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
+// Query keys stay in lockstep with LISTING_FILTER_PARAMS in lib/cities.ts.
+// School profiles, area pages and the rest of the site are not matched: they don't redirect or read the session.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
+    "/dashboard",
+    "/dashboard/:path*",
+    "/admin",
+    "/admin/:path*",
+    "/manage",
+    "/manage/:path*",
+    "/schools/claim",
+    { source: "/schools", has: [{ type: "query", key: "curriculum" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "curriculum" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "gender" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "type" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "area" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "grade" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "fees_min" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "fees_max" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "q" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "admissions_open" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "mid_year" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "transport" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "has_transport" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "sport" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "extracurricular" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "language" }] },
+    { source: "/schools/:slug", has: [{ type: "query", key: "sort" }] },
   ],
 };

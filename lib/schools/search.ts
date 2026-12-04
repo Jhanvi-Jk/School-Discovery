@@ -261,7 +261,7 @@ export async function searchSchools(supabase: AnySupabaseClient, p: SchoolSearch
     if (lo != null && hi != null) (rangesById[r.school_id] ||= []).push([Math.min(lo, hi), Math.max(lo, hi)]);
   });
 
-  let enriched = await applyAdmissionState(supabase, schools.map((s) => ({
+  let enriched = await applyAdmissionState(schools.map((s) => ({
     ...s,
     curricula: boardsById[s.id] || s.curricula || [],
     grade_range: gradeRangeLabel(rangesById[s.id] ?? []),

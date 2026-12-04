@@ -1,6 +1,8 @@
 // Regression tests for the issues raised in the Nov 2026 site review. Each case uses the
 // exact text / figures that were visible on the live site.
 import { describe, expect, it } from "vitest";
+import { isListedSchool } from "@/lib/schools/catalog";
+import { tallyCityCounts } from "@/lib/siteStats";
 import { cleanDescription, isSeedTemplate, isUsableDescription } from "@/lib/schoolText";
 import { formatFeesRange } from "@/lib/utils";
 import { gradeRangeLabel, gradeIndex, curriculumLabel, humaniseEnums } from "@/lib/schools/core";
@@ -104,5 +106,29 @@ describe("data we couldn't confirm", () => {
     const d = "National Hill View Public School is affiliated to CBSE up to Class 12 (affiliation no. 830080) and is run by the National Hill View Public School. CBSE records give 2001 as its year of foundation.";
     expect(isUsableDescription(d)).toBe(true);
     expect(isSeedTemplate(d)).toBe(false);
+  });
+});
+
+describe("headline school counts", () => {
+  it("counts a listed school and skips rejected, unlisted, and rows missing from the view", () => {
+    expect(isListedSchool({ is_listed: null, verification_status: null })).toBe(true);
+    expect(isListedSchool({ is_listed: true, verification_status: "verified" })).toBe(true);
+    expect(isListedSchool({ is_listed: false, verification_status: "verified" })).toBe(false);
+    expect(isListedSchool({ is_listed: true, verification_status: "rejected" })).toBe(false);
+    expect(isListedSchool(undefined)).toBe(false);
+
+    const counts = tallyCityCounts(
+      [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "missing" }],
+      [
+        { id: "a", city: "Bengaluru", is_listed: true, verification_status: "verified" },
+        { id: "b", city: "bengaluru", is_listed: null, verification_status: null },
+        { id: "c", city: "Delhi", is_listed: false, verification_status: null },
+        { id: "d", city: "Delhi", is_listed: true, verification_status: "rejected" },
+        { id: "e", city: "Chennai", is_listed: true, verification_status: null },
+      ]
+    );
+    expect(counts.get("bengaluru")).toBe(2);
+    expect(counts.get("delhi")).toBeUndefined();
+    expect(counts.has("chennai")).toBe(false);
   });
 });
