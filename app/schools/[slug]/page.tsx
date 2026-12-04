@@ -39,7 +39,7 @@ import { CURRICULUM_LABELS, SCHOOL_TYPE_LABELS, GENDER_LABELS } from "@/lib/type
 // "View school" links prefetched by a listing page triggered a full uncached render with
 // several database queries — the burst behind the intermittent 503s. Everything on this
 // page is public data (reviews are filtered to approved ones), so no cookies are needed.
-export const revalidate = 300;
+export const revalidate = 3600; // profiles change rarely; fewer re-renders keeps hosting usage down
 export async function generateStaticParams() {
   return []; // nothing at build time; render on demand, then cache
 }
